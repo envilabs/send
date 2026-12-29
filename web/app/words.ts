@@ -4,7 +4,7 @@ import { ago } from "../parts/parts";
 import type { Send, Status } from "./api";
 
 export const STATUS: Record<Status, string> = { waiting: "Not opened", opened: "Opened", locked: "Locked", expired: "Expired", cancelled: "Cancelled", turned_off: "Turned off" };
-export const KIND: Record<Kind, string> = { text: "Text", login: "Login", env: ".env", file: "File" };
+export const KIND: Record<Kind, string> = { text: "Text", login: "Login", file: "File" };
 export const EVENT: Record<string, string> = {
   created: "You made this", code_requested: "A code was emailed", code_failed: "A wrong code was typed", locked: "Locked after 10 wrong codes", unlocked: "You unlocked it",
   opened: "Opened", link_replaced: "You replaced the link", expiry_changed: "You changed when it ends", cancelled: "You cancelled it",

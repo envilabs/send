@@ -1,14 +1,14 @@
 // Making a send: what, for whom, and until when.
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import { readEnv, sizeText } from "../../shared/content.ts";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { sizeText } from "../../shared/content.ts";
 import type { Content } from "../../shared/crypto.ts";
-import { allowed, EXPIRY, isEmail, type Kind, type Mode, MOST_ENV, MOST_FILE, MOST_LABEL, MOST_RECIPIENTS, MOST_TEXT, tidyEmail } from "../../shared/limits.ts";
-import { Back, Close, Env, File as FileIcon, Key, Mark, Text } from "../parts/icons";
+import { allowed, EXPIRY, isEmail, type Kind, type Mode, MOST_FILE, MOST_LABEL, MOST_RECIPIENTS, MOST_TEXT, tidyEmail } from "../../shared/limits.ts";
+import { Back, Close, File as FileIcon, Key, Mark, Text } from "../parts/icons";
 import { Field, LinkField, Problem, Say, useWork } from "../parts/parts";
 import { create, SignedOut } from "./api";
 import { EXPIRIES } from "./words";
 
-const KINDS: [Kind, string, () => React.ReactNode][] = [["text", "Text", Text], ["login", "Login", Key], ["env", ".env", Env], ["file", "File", FileIcon]];
+const KINDS: [Kind, string, () => React.ReactNode][] = [["text", "Text", Text], ["login", "Login", Key], ["file", "File", FileIcon]];
 const NO_LOGIN = { website: "", username: "", password: "", notes: "" };
 const OPENS: Record<Mode, [string, string][]> = {
   private: [["1", "Once each"], ["2", "2 times each"], ["3", "3 times each"], ["5", "5 times each"], ["10", "10 times each"]],
@@ -19,7 +19,6 @@ export function Compose({ first, onBack, onSent, onDetails, onSignedOut }: { fir
   const [kind, setKind] = useState<Kind>("text");
   const [text, setText] = useState("");
   const [login, setLogin] = useState(NO_LOGIN);
-  const [env, setEnv] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [mode, setMode] = useState<Mode>("private");
   const [people, setPeople] = useState<string[]>([]);
@@ -33,7 +32,7 @@ export function Compose({ first, onBack, onSent, onDetails, onSignedOut }: { fir
 
   const choose = (next: Mode) => { setMode(next); setSeconds(EXPIRY[next]); setOpens(next === "open" ? "" : "1"); setProblem(""); };
   const pick = (next: Kind) => { setKind(next); setProblem(""); if (!allowed(next, mode)) choose("private"); };
-  const words = { text: "Text", login: "Login", env: ".env file", file: "File" }[kind];
+  const words = { text: "Text", login: "Login", file: "File" }[kind];
 
   async function content(): Promise<Content> {
     if (kind === "text") {
@@ -45,11 +44,6 @@ export function Compose({ first, onBack, onSent, onDetails, onSignedOut }: { fir
       if (!login.password) throw new Say("Add the password first.");
       if (Object.values(login).join("").length > MOST_TEXT) throw new Say("That's too long for a login.");
       return { kind, login };
-    }
-    if (kind === "env") {
-      if (!env.trim()) throw new Say("Paste the .env file first, or choose it.");
-      if (new TextEncoder().encode(env).length > MOST_ENV) throw new Say("An .env file can be 256 KB. Send this as a file instead.");
-      return { kind, text: env };
     }
     if (!file) throw new Say("Choose a file first.");
     if (file.size > MOST_FILE) throw new Say(`Files can be ${sizeText(MOST_FILE)}. This one is ${sizeText(file.size)}.`);
@@ -71,7 +65,7 @@ export function Compose({ first, onBack, onSent, onDetails, onSignedOut }: { fir
       setMade({ id, address, mode, label: named, people: all, seconds, opens });
       scrollTo(0, 0);
       // Nothing secret stays behind in the form.
-      setText(""); setLogin(NO_LOGIN); setEnv(""); setFile(null); setLabel(""); setPeople([]);
+      setText(""); setLogin(NO_LOGIN); setFile(null); setLabel(""); setPeople([]);
       onSent();
     } catch (e) {
       if (e instanceof SignedOut) onSignedOut();
@@ -81,15 +75,14 @@ export function Compose({ first, onBack, onSent, onDetails, onSignedOut }: { fir
     }
   });
 
-  const take = async (f: File) => {
+  const take = (f: File) => {
     if (busy) return;
     setMade(null);
     setProblem("");
-    if (!/(^|\.)env(\.|$)/i.test(f.name) || f.size > MOST_ENV) { setKind("file"); setFile(f); return; }
-    pick("env");
-    setEnv(await f.text());
+    setKind("file");
+    setFile(f);
   };
-  const over = useFiles((f) => void take(f));
+  const over = useFiles(take);
 
   if (made) return <Ready {...made} onDetails={() => onDetails(made.id)} onAgain={() => { setMade(null); setKind("text"); choose("private"); }} />;
   const secret = (name: keyof typeof login, title: string, more = {}) =>
@@ -110,7 +103,6 @@ export function Compose({ first, onBack, onSent, onDetails, onSignedOut }: { fir
             <Field label="Note (optional)">{(id) => <textarea id={id} value={login.notes} onChange={(e) => setLogin({ ...login, notes: e.target.value })} autoComplete="off" />}</Field>
           </div>
         )}
-        {kind === "env" && <EnvInput value={env} onChange={setEnv} onProblem={setProblem} />}
         {kind === "file" && <FileInput file={file} onChange={(f) => { setFile(f); setProblem(""); }} />}
       </fieldset>
 
@@ -119,7 +111,7 @@ export function Compose({ first, onBack, onSent, onDetails, onSignedOut }: { fir
           <fieldset className="who">
             <legend>Who can open it?</legend>
             <label><input type="radio" name="mode" checked={mode === "private"} onChange={() => choose("private")} /><span><b>Only people I choose</b><small>They confirm their email with a code</small></span></label>
-            <label><input type="radio" name="mode" checked={mode === "open"} disabled={!allowed(kind, "open")} onChange={() => choose("open")} /><span><b>Anyone with the link</b><small>{allowed(kind, "open") ? "No email needed" : "Not for logins and .env files"}</small></span></label>
+            <label><input type="radio" name="mode" checked={mode === "open"} disabled={!allowed(kind, "open")} onChange={() => choose("open")} /><span><b>Anyone with the link</b><small>{allowed(kind, "open") ? "No email needed" : "Not for logins"}</small></span></label>
           </fieldset>
           {mode === "private" ? <People people={people} typed={typed} onPeople={setPeople} onTyped={setTyped} onProblem={setProblem} />
             : <p className="warning">Whoever gets this link can open it, even if it was forwarded. Don't use it for passwords.</p>}
@@ -226,23 +218,6 @@ function useFiles(onFile: (f: File) => void) {
     return () => { removeEventListener("dragover", drag); removeEventListener("dragleave", leave); removeEventListener("drop", drop); removeEventListener("paste", paste); };
   }, []);
   return over;
-}
-
-function EnvInput({ value, onChange, onProblem }: { value: string; onChange: (v: string) => void; onProblem: (p: string) => void }) {
-  const chosen = useRef<HTMLInputElement>(null);
-  const count = useMemo(() => readEnv(value).length, [value]);
-  const read = async (f: File) => {
-    if (f.size > MOST_ENV) return onProblem("An .env file can be 256 KB. Send this as a file instead.");
-    onProblem("");
-    onChange(await f.text());
-  };
-  return (
-    <div className="field">
-      <div className="field-top"><label htmlFor="env">.env file</label>{count > 0 && <span className="note">{count === 1 ? "1 value" : `${count} values`}</span>}<button type="button" className="link" onClick={() => chosen.current?.click()}>Choose a file</button></div>
-      <textarea id="env" className="code" value={value} onChange={(e) => onChange(e.target.value)} placeholder={"DATABASE_URL=\nAPI_KEY="} autoCapitalize="none" autoComplete="off" spellCheck={false} />
-      <input ref={chosen} type="file" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void read(f); }} />
-    </div>
-  );
 }
 
 function FileInput({ file, onChange }: { file: File | null; onChange: (f: File | null) => void }) {

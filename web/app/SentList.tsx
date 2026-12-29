@@ -1,13 +1,13 @@
 // Everything someone has sent: a table on a wide screen, a list on a phone.
 import { type KeyboardEvent, useMemo, useState } from "react";
 import type { Kind } from "../../shared/limits.ts";
-import { Copy, Done, Env, File, Key, Plus, Search, Text } from "../parts/icons";
+import { Copy, Done, File, Key, Plus, Search, Text } from "../parts/icons";
 import { exact, Problem, useCopy } from "../parts/parts";
 import { addressOf, type Send } from "./api";
 import { kept } from "./keep";
 import { KIND, STATUS, when } from "./words";
 
-const ICON: Record<Kind, () => React.ReactNode> = { text: Text, login: Key, env: Env, file: File };
+const ICON: Record<Kind, () => React.ReactNode> = { text: Text, login: Key, file: File };
 const FILTERS = [["all", "All"], ["running", "Working"], ["over", "Ended"]] as const;
 const people = (s: Send) => (s.mode === "open" ? "Anyone with the link" : s.emails.length > 1 ? `${s.emails[0]} and ${s.emails.length - 1} more` : s.emails[0]);
 

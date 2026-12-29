@@ -11,7 +11,6 @@ export type Login = { website: string; username: string; password: string; notes
 export type Content =
   | { kind: "text"; text: string }
   | { kind: "login"; login: Login }
-  | { kind: "env"; text: string }
   | { kind: "file"; bytes: Bytes; name: string; type: string };
 /** Kept apart from the content, so a page can show a file's name before downloading it. */
 export type Meta = { name: string; type: string; size: number };

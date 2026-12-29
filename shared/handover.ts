@@ -19,7 +19,7 @@ export function vaultItem(content: Content): VaultItem | null {
   const item: VaultItem = content.kind === "login"
     ? { type: "login", name: site(content.login.website) || "Login", sites: content.login.website.trim() ? [content.login.website.trim()] : [], username: content.login.username, password: content.login.password, notes: content.login.notes }
     // Without a name Vault would use the first line, which may be the secret itself.
-    : { type: "note", name: content.kind === "env" ? ".env file" : "From Envi Send", notes: content.text };
+    : { type: "note", name: "From Envi Send", notes: content.text };
   return text.encode(JSON.stringify(item)).length <= MOST_ITEM ? item : null;
 }
 

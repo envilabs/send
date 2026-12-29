@@ -1,13 +1,12 @@
 import { expect, test } from "bun:test";
 import { type Content, linkAddress, lock, newLink, newSendId, openContent, openKey, openMeta, readSecret } from "../../shared/crypto.ts";
-import { BOX, MOST_BYTES, MOST_ENV, MOST_FILE, MOST_TEXT, PAD } from "../../shared/limits.ts";
+import { BOX, MOST_BYTES, MOST_FILE, MOST_TEXT, PAD } from "../../shared/limits.ts";
 
 const big = new Uint8Array(MOST_FILE);
 for (let i = 0; i < big.length; i += 65_536) crypto.getRandomValues(big.subarray(i, i + 65_536));
 const contents: Content[] = [
   { kind: "text", text: "Olá 👋🏾 <script>alert(1)</script>\n" },
   { kind: "login", login: { website: "https://maple.example", username: "ada", password: "päss word ", notes: "" } },
-  { kind: "env", text: "A=1\r\nB='two'\n" },
   { kind: "file", bytes: big, name: "plans.pdf", type: "application/pdf" },
   { kind: "file", bytes: new Uint8Array(), name: "empty", type: "" },
 ];
@@ -63,8 +62,7 @@ test("short secrets all look the same size, and the largest ones fit", async () 
   expect(await size({ kind: "text", text: "a" })).toBe(PAD + BOX);
   expect(await size({ kind: "text", text: "a".repeat(900) })).toBe(PAD + BOX);
   expect(await size({ kind: "text", text: "\u0001".repeat(MOST_TEXT) })).toBeLessThanOrEqual(MOST_BYTES.text);
-  expect(await size({ kind: "env", text: "\u0001".repeat(MOST_ENV) })).toBeLessThanOrEqual(MOST_BYTES.env);
-  expect(await size(contents[3]!)).toBe(MOST_BYTES.file);
+  expect(await size(contents[2]!)).toBe(MOST_BYTES.file);
   // The name of a file is hidden too.
   const name = async (n: string) => (await lock(newSendId(), { kind: "file", bytes: new Uint8Array(1), name: n, type: "" })).meta.length;
   expect(await name("a")).toBe(await name("a much longer file name.pdf"));

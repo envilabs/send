@@ -44,7 +44,7 @@ export const me = async () => (await signedIn()).person;
 export async function signOut() {
   await forgetAll();
   await fetch("/session", { method: "DELETE" });
-  location.assign("/");
+  location.assign("/?signed-out");
 }
 
 async function problem(status: number, body: string): Promise<never> {

@@ -1,5 +1,5 @@
 <title>Envi Send architecture</title>
-<meta name="claude:search" content="A technical guide to how Envi Send works: an end-to-end encrypted, expiring link for text, logins, .env files and files. Covers the keys, AES-256-GCM, HKDF, post-quantum safety, Postgres tables, R2 storage, email codes, view counting, the API and attacks. Has a live encryption demo and a self-test. Black, white and orange, made for reading on a phone.">
+<meta name="claude:search" content="A technical guide to how Envi Send works: an end-to-end encrypted, expiring link for text, logins and files. Covers the keys, AES-256-GCM, HKDF, post-quantum safety, Postgres tables, R2 storage, email codes, view counting, the API and attacks. Has a live encryption demo and a self-test. Black, white and orange, made for reading on a phone.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -137,14 +137,14 @@ envi-send|wrap|v1|{send id}|{link id}
 envi-send/link/v1/{link id}      (for HKDF)</code></pre>
 <p>Without it, a hacked server could swap the box of one send into another and the browser would open it happily. With it, the browser gets an error.</p>
 <h3>Hiding the size</h3>
-<p>Encryption doesn't hide length. A 9-letter password and a 200-line file look different. Text, logins and .env files are filled up with spaces to the next 1,024 bytes first. Files aren't, because the padding would have to be large to help, so we can see roughly how big a file is.</p>
+<p>Encryption doesn't hide length. A 9-letter password and a long note look different. Text and logins are filled up with spaces to the next 1,024 bytes first. Files aren't, because the padding would have to be large to help, so we can see roughly how big a file is.</p>
 </div></section>
 
 <section class="band black"><div class="in">
 <h2>Try it: lock something</h2>
 <p>This is real AES-256-GCM running in your browser. Nothing leaves this page.</p>
 <div class="demo">
-<label for="plain">Your secret<textarea id="plain" rows="2">DATABASE_URL=postgres://maple:sample@db.example</textarea></label>
+<label for="plain">Your secret<textarea id="plain" rows="2">The door code is 4182</textarea></label>
 <div class="row"><button class="go" id="lock">Lock it</button><button id="unlock">Open it</button><button id="break">Change one byte</button><button id="move">Move it to another send</button></div>
 <div><small>What the server stores</small><div class="out" id="box">Press Lock it</div></div>
 <div><small>What only the link has</small><div class="out" id="key">Press Lock it</div></div>
@@ -169,7 +169,7 @@ envi-send/link/v1/{link id}      (for HKDF)</code></pre>
 
 <section class="band" id="storage" style="background:var(--card)"><div class="in">
 <h2>What we store, and what we can read</h2>
-<div class="two"><div><h3>We can see</h3><ul><li>The sender's account and email</li><li>Recipients' emails</li><li>The name the sender gave it</li><li>Kind (text, login, .env, file) and rough size</li><li>When it was made, opened and expires</li></ul></div>
+<div class="two"><div><h3>We can see</h3><ul><li>The sender's account and email</li><li>Recipients' emails</li><li>The name the sender gave it</li><li>Kind (text, login, file) and rough size</li><li>When it was made, opened and expires</li></ul></div>
 <div><h3>We can't see</h3><ul><li>The content</li><li>The file's name and type</li><li>The content key and link secret</li><li>The full link, after it's made</li></ul></div></div>
 <h3>Tables</h3>
 <table class="stack"><thead><tr><th>Table</th><th>One row for each</th><th>Worth knowing</th></tr></thead><tbody>
@@ -238,7 +238,7 @@ RETURNING r.id;</code></pre>
 <table class="stack"><thead><tr><th>Request</th><th>What it does</th></tr></thead><tbody id="mine"></tbody></table>
 <h3>For recipients: no account</h3>
 <table class="stack"><thead><tr><th>Request</th><th>What it does</th></tr></thead><tbody id="theirs"></tbody></table>
-<ul><li>Someone else's send answers 404, not 403. A 403 would confirm that it exists.</li><li>Expired, cancelled, replaced and made-up links all get one answer: "This link isn't available."</li><li>Login and .env can't be sent to "anyone with the link". The server refuses, not just the button.</li></ul>
+<ul><li>Someone else's send answers 404, not 403. A 403 would confirm that it exists.</li><li>Expired, cancelled, replaced and made-up links all get one answer: "This link isn't available."</li><li>A login can't be sent to "anyone with the link". The server refuses, not just the button.</li></ul>
 <h3>Signing in</h3>
 <p>Send uses Envi Auth with OAuth and PKCE, like Vault. The long sign-in is in a cookie that JavaScript can't read. Its name starts with <code>__Host-</code>, so browsers only ever send it to send.envisecrets.com, never to the share site. The page itself gets a token that works for ten minutes.</p>
 </div></section>
@@ -248,7 +248,7 @@ RETURNING r.id;</code></pre>
 <table class="stack"><thead><tr><th>Attack</th><th>Result</th></tr></thead><tbody>
 <tr><td>Our database and file store are both stolen</td><td>Locked boxes and wrapped keys. Nothing opens without the links. The emails and names of sends are exposed</td></tr>
 <tr><td>Someone finds the link, Private mode</td><td>They need a code from a listed inbox as well</td></tr>
-<tr><td>Someone finds the link, Open mode</td><td>They can open it. That's what Open means, so it isn't allowed for logins and .env files</td></tr>
+<tr><td>Someone finds the link, Open mode</td><td>They can open it. That's what Open means, so it isn't allowed for logins</td></tr>
 <tr><td>The recipient's inbox is hacked</td><td>The code alone does nothing. The link was never emailed by us</td></tr>
 <tr><td>The database is changed to swap boxes</td><td>The context doesn't match and the browser refuses</td></tr>
 <tr><td>A file has HTML or a script in it</td><td>It's shown as plain text or only downloaded. The page also blocks code that isn't ours</td></tr>
@@ -263,12 +263,12 @@ RETURNING r.id;</code></pre>
 <ul><li><b>Take back what someone saw.</b> Cancelling stops new opens. A recipient may have copied it already, so change the password if it matters.</li><li><b>Check files for viruses.</b> We can't look inside, and the page says so before a download.</li><li><b>Hide who sent to whom.</b> We need the emails to check the codes.</li><li><b>Prove our website is honest.</b> The code is loaded from us each time.</li></ul>
 <p>Our crypto library and Send haven't had an outside review yet.</p>
 <table class="stack"><thead><tr><th>Limit</th><th>Private</th><th>Anyone with the link</th></tr></thead><tbody>
-<tr><td>Kinds</td><td>Text, login, .env, file</td><td>Text, file</td></tr>
+<tr><td>Kinds</td><td>Text, login, file</td><td>Text, file</td></tr>
 <tr><td>Expiry</td><td>24 hours, or 1 hour to 30 days</td><td>7 days, or 1 hour to 30 days</td></tr>
 <tr><td>Opens</td><td>1 each, up to 10</td><td>No limit, or a number you choose</td></tr>
 <tr><td>People</td><td>1 to 20</td><td>Not asked</td></tr>
 </tbody></table>
-<p>Text and logins hold 10,000 characters, .env files 256 KB, and files 25 MB. Each account gets 20 sends a day and 500 MB at once.</p>
+<p>Text and logins hold 10,000 characters, and files 25 MB. Each account gets 20 sends a day and 500 MB at once.</p>
 </div></section>
 
 <section class="band" id="test" style="background:var(--card)"><div class="in">

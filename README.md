@@ -1,6 +1,6 @@
 # Envi Send
 
-Send a password, a login, an `.env` file or a document through a link. It is locked in the sender's browser. Only the
+Send a password, a login, a note or a document through a link. It is locked in the sender's browser. Only the
 people they choose can open it, and it stops working when they say.
 
 It is a **beta** at [send.envisecrets.com](https://send.envisecrets.com), and it hasn't had an outside security review.
@@ -15,7 +15,7 @@ It is a **beta** at [send.envisecrets.com](https://send.envisecrets.com), and it
 - One open means one open, even when twenty people press the button together. Looking at the link counts nothing.
 - **Save to Vault** hands a login or a note to the recipient's own Envi Vault. It is locked again with a new key first, waits on our
   server for at most half an hour, and is given out once.
-- Logins and `.env` files can't be sent to "anyone with the link".
+- Logins can't be sent to "anyone with the link".
 
 **What it can't do.** It can't take back what someone has seen, and it can't check a locked file for viruses. We do see
 the sender, the recipients' emails, the name of a send, its kind, rough size and times. And a website is code that arrives

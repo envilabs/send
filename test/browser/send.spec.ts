@@ -11,8 +11,8 @@ async function signedIn(browser: Browser, name = newPerson()): Promise<Page> {
   await context.addCookies([{ name: "person", value: name, domain: "127.0.0.1", path: "/" }]);
   const page = await context.newPage();
   watch(page);
+  // The address opens the app, not a page about it.
   await page.goto("/");
-  await page.getByRole("link", { name: "Sign in to send" }).click();
   await expect(page.getByRole("button", { name: "Your account" })).toBeVisible();
   return page;
 }
@@ -100,21 +100,6 @@ test("a login keeps its password covered", async ({ browser }) => {
   await expect(ben.getByText("quiet river 9")).toBeVisible();
 });
 
-test("an .env file, chosen from disk", async ({ browser }) => {
-  const [ada, ben, email] = [await signedIn(browser), await visitor(browser), inbox()];
-  await ada.locator(".kinds").getByRole("button", { name: ".env", exact: true }).click();
-  await ada.locator('input[type="file"]').setInputFiles({ name: ".env", mimeType: "", buffer: Buffer.from('A_KEY="one"\n# note\nB_KEY=two\n') });
-  await expect(ada.getByRole("textbox", { name: ".env file" })).toHaveValue(/A_KEY/);
-  await ada.getByRole("textbox", { name: "Their email" }).fill(email);
-  const link = await makeLink(ada);
-  await verify(ben, link, email);
-  await ben.getByRole("button", { name: "Reveal" }).click();
-  await expect(ben.locator("dt")).toHaveText(["A_KEY", "B_KEY"]);
-  await expect(ben.getByText("one", { exact: true })).toHaveCount(0);
-  const [download] = await Promise.all([ben.waitForEvent("download"), ben.getByRole("button", { name: "Download" }).click()]);
-  expect(readFileSync(await download.path(), "utf8")).toBe('A_KEY="one"\n# note\nB_KEY=two\n');
-});
-
 test("a 25 MB file for anyone with the link", async ({ browser }, info) => {
   const [ada, ben] = [await signedIn(browser), await visitor(browser)];
   const file = Buffer.alloc(25 * 1024 * 1024, "maple");
@@ -194,8 +179,6 @@ test("on a desk: a dropped file, the keyboard, and the table beside one send", a
   await ada.setViewportSize({ width: 1280, height: 800 });
   await expect(ada.getByRole("heading", { name: "What do you want to send?" })).toBeVisible();
   const drop = (name: string, text: string) => ada.evaluate(([n, t]) => { const data = new DataTransfer(); data.items.add(new File([t!], n!)); window.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true })); }, [name, text]);
-  await drop(".env.local", "A=1\nB=2\n");
-  await expect(ada.getByText("2 values")).toBeVisible();
   await drop("plan.txt", "maple");
   await expect(ada.getByText("plan.txt")).toBeVisible();
   await ada.getByRole("radio", { name: /Anyone with the link/ }).check();
@@ -271,6 +254,19 @@ test("signing out forgets the links in this browser", async ({ browser }) => {
   await ada.getByRole("button", { name: "Your account" }).click();
   await ada.getByRole("button", { name: "Sign out" }).click();
   await ada.getByRole("button", { name: "Sign out" }).click();
-  await expect(ada.getByRole("link", { name: "Sign in to send" })).toBeVisible();
+  // It stays signed out until someone asks, although Envi itself still knows them.
+  await expect(ada.getByRole("heading", { name: "You're signed out" })).toBeVisible();
   expect(await ada.evaluate(async () => (await indexedDB.databases()).length)).toBe(0);
+});
+
+test("a sign-in that can't work says so instead of going round", async ({ browser }) => {
+  const page = await visitor(browser);
+  let tries = 0;
+  await page.route("**/session", (r) => r.fulfill({ status: 401, body: "{}" }));
+  page.on("request", (r) => { if (new URL(r.url()).pathname === "/sign-in") tries++; });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Signing in didn't finish" })).toBeVisible();
+  expect(tries).toBe(1);
+  await page.goto("/?sign-in=failed");
+  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
 });

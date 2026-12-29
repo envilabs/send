@@ -136,7 +136,7 @@ test("every kind goes all the way, and nothing secret is seen on the way", async
   const large = new Uint8Array(MOST_FILE);
   large.set(file, 1000);
   const contents: Content[] = [TEXT, { kind: "login", login: { website: "https://birch.example", username: "ben", password: "correct-horse-9", notes: "" } },
-    { kind: "env", text: "TOKEN=quiet-river" }, { kind: "file", bytes: large, name: "plan-of-the-house.pdf", type: "application/pdf" }];
+    { kind: "file", bytes: large, name: "plan-of-the-house.pdf", type: "application/pdf" }];
   for (const content of contents) {
     const { id, link, contentKey } = await sent({ content });
     const page = await verified(link.id);
@@ -149,7 +149,7 @@ test("every kind goes all the way, and nothing secret is seen on the way", async
     expect(await openContent(key, id, box.kind, new Uint8Array(await locked.response.arrayBuffer()), meta)).toEqual(content);
     await settled();
     const all = seen.join("\n") + JSON.stringify(mails);
-    for (const secret of ["maple tree", "correct-horse-9", "quiet-river", "plan-of-the-house", toBase64url(contentKey), toBase64url(link.secret), Buffer.from(contentKey).toString("hex")]) expect(all.includes(secret)).toBe(false);
+    for (const secret of ["maple tree", "correct-horse-9", "plan-of-the-house", toBase64url(contentKey), toBase64url(link.secret), Buffer.from(contentKey).toString("hex")]) expect(all.includes(secret)).toBe(false);
     // Nor is the link in any email.
     expect(JSON.stringify(mails)).not.toContain(link.id);
   }
@@ -320,8 +320,8 @@ test("a send that is over is closed at once, for everyone, everywhere", async ()
   }
 });
 
-test("a login or .env never goes to anyone with the link", async () => {
-  for (const content of [{ kind: "login", login: { website: "", username: "", password: "x", notes: "" } }, { kind: "env", text: "A=1" }] as Content[]) {
+test("a login never goes to anyone with the link", async () => {
+  for (const content of [{ kind: "login", login: { website: "", username: "", password: "x", notes: "" } }] as Content[]) {
     const { made } = await make({ content, mode: "open", maxOpens: null });
     expect([made.status, made.body]).toEqual([400, { code: "private_only" }]);
   }
@@ -350,7 +350,7 @@ test("each address only answers its own requests", async () => {
 });
 
 test("bad input is refused", async () => {
-  for (const more of [{ id: "x" }, { kind: "video" }, { mode: "room" }, { size: 0 }, { size: 1e9 }, { size: 1.5 }, { seconds: 60 }, { seconds: 31 * 86_400 }, { maxOpens: 11 }, { maxOpens: null }, { maxOpens: 0 }, { label: " " }, { label: "a".repeat(101) },
+  for (const more of [{ id: "x" }, { kind: "video" }, { kind: "env" }, { mode: "room" }, { size: 0 }, { size: 1e9 }, { size: 1.5 }, { seconds: 60 }, { seconds: 31 * 86_400 }, { maxOpens: 11 }, { maxOpens: null }, { maxOpens: 0 }, { label: " " }, { label: "a".repeat(101) },
     { recipients: [] }, { recipients: ["nope"] }, { recipients: [7] }, { recipients: Array.from({ length: 21 }, (_, i) => `p${i}@x.co`) }, { meta: "" }, { meta: "a".repeat(9000) }, { link: null }, { link: { id: "short", wrappedKey: "a" } }])
     expect((await make({ more })).made.status).toBe(400);
   const { id, payload, link } = await make();
@@ -500,7 +500,7 @@ test("saving to Vault: a locked copy, once, for someone who opened it", async ()
 
 test("only what Vault can keep gets the button", () => {
   expect(vaultItem({ kind: "file", bytes: new Uint8Array(1), name: "a", type: "" })).toBeNull();
-  expect(vaultItem({ kind: "env", text: "A=1\n".repeat(10_000) })).toBeNull();
+  expect(vaultItem({ kind: "text", text: "A=1\n".repeat(10_000) })).toBeNull();
   // The first line of a text may be the secret, so it never becomes the name.
   expect(vaultItem({ kind: "text", text: "hunter2" })).toEqual({ type: "note", name: "From Envi Send", notes: "hunter2" });
 });

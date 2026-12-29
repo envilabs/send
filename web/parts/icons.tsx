@@ -5,7 +5,6 @@ const icon = (shape: ReactNode) => () => (
 );
 export const Text = icon(<path d="M5 6h14M5 11h14M5 16h8" />);
 export const Key = icon(<><circle cx="8" cy="15" r="4.5" /><path d="m11.3 11.7 7.7-7.7M15.5 7.5l3 3" /></>);
-export const Env = icon(<><path d="M4 7h10" /><path d="M5 13h.01M10 13h.01M15 13h.01" strokeWidth="3.4" /><path d="M4 19h16" /></>);
 export const File = icon(<><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></>);
 export const Copy = icon(<><rect x="9" y="9" width="11" height="11" rx="3" /><path d="M15 9V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v5a3 3 0 0 0 3 3h2" /></>);
 export const Done = icon(<path d="m5 12.5 4.5 4.5L19 7.5" />);

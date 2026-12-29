@@ -53,8 +53,6 @@ pre.shown { max-height: 52vh; overflow: auto; font: 16px/1.55 "Inter Variable", 
   .a-file b { font-size: 22px; letter-spacing: -0.025em; }
   .values.shown { padding: 8px 14px 8px 28px; }
   .values > div { grid-template-columns: 190px minmax(0, 1fr) auto auto; min-height: 60px; gap: 0 14px; }
-  .values.keys > div { grid-template-columns: minmax(180px, 0.8fr) minmax(0, 1fr) auto auto; min-height: 48px; padding: 4px 0; }
-  .values.keys dt { color: var(--text); font: 550 14px var(--mono); }
   .values dt { font-size: 15px; }
   .values :is(.covered, .open-value) { grid-column: 2; font-size: 16px; }
   .values .icon { grid-row: 1; grid-column: 3; }

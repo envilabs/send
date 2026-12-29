@@ -1,6 +1,6 @@
 // What someone sees who got a link: their email, a code, Reveal, and then what was sent.
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { readEnv, safeName, sizeText, webAddress } from "../../shared/content.ts";
+import { safeName, sizeText, webAddress } from "../../shared/content.ts";
 import type { Content } from "../../shared/crypto.ts";
 import { isEmail, tidyEmail } from "../../shared/limits.ts";
 import { Download, File, Logo, Mark } from "../parts/icons";
@@ -140,14 +140,6 @@ function Opened({ content }: { content: Content }) {
           <div><dt>Password</dt><dd><Covered value={password} name="password" /></dd></div>
           {notes && <div><dt>Note</dt><dd><span className="open-value">{notes}</span><CopyIcon text={notes} name="note" /></dd></div>}
         </dl>
-      </Thing>
-    );
-  }
-  if (content.kind === "env") {
-    const rows = readEnv(content.text);
-    return (
-      <Thing title="An .env file for you" actions={<><CopyButton text={content.text} label="Copy all" accent /><button className="button" onClick={() => save(content.text, ".env")}>Download</button><SaveToVault content={content} /></>}>
-        {rows.length ? <dl className="values shown keys">{rows.map((r, i) => <div key={i}><dt>{r.key}</dt><dd><Covered value={r.value} name={r.key} /></dd></div>)}</dl> : <pre className="shown">{content.text}</pre>}
       </Thing>
     );
   }

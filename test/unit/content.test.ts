@@ -1,13 +1,6 @@
 import { expect, test } from "bun:test";
-import { readEnv, safeName, sizeText, webAddress } from "../../shared/content.ts";
+import { safeName, sizeText, webAddress } from "../../shared/content.ts";
 import { isEmail } from "../../shared/limits.ts";
-
-test("reads .env files", () => {
-  expect(readEnv(`# notes\nA=1\r\nexport B = "two\\nlines" # why\nC='it # stays'\nD=x # gone\nE=\n  F.G-H=a=b\nnot a line\nI="a\nb"`)).toEqual([
-    { key: "A", value: "1" }, { key: "B", value: "two\nlines" }, { key: "C", value: "it # stays" }, { key: "D", value: "x" },
-    { key: "E", value: "" }, { key: "F.G-H", value: "a=b" }, { key: "I", value: "a\nb" },
-  ]);
-});
 
 test("a hostile file name becomes a harmless one", () => {
   expect(safeName("../../etc/passwd")).toBe("_.._etc_passwd");

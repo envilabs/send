@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Close, Env, File, Key, Logo, Mark, Person, Text } from "../parts/icons";
+import { Close, Logo, Mark, Person } from "../parts/icons";
 import { Problem, Sure } from "../parts/parts";
 import { list, type Me, me, type Send, SignedOut, signOut } from "./api";
 import { Compose } from "./Compose";
@@ -26,48 +26,29 @@ export function App() {
   useEffect(start, [start]);
 
   if (failed) return <main className="notice"><Mark size={52} /><h1>Can't reach Envi</h1><p className="note">Check your connection.</p><button className="button big dark" onClick={start}>Try again</button></main>;
-  if (person === undefined) return <main className="notice" aria-busy="true"><Mark size={52} busy /><span className="hidden">Loading</span></main>;
-  return person ? <Home person={person} onSignedOut={() => setPerson(null)} /> : <Welcome />;
+  if (person === undefined) return <Waiting />;
+  return person ? <Home person={person} onSignedOut={() => setPerson(null)} /> : <SignIn />;
 }
 
-function Welcome() {
-  const failed = new URLSearchParams(location.search).get("sign-in") === "failed";
-  return (
-    <main className="welcome">
-      <header><Logo /><nav aria-label="More"><a href="https://github.com/envilabs/send">Code</a><a className="button dark" href="/sign-in">Sign in</a></nav></header>
-      <div className="welcome-mark"><Mark size={260} /></div>
-      <div className="welcome-text">
-        <h1>Send a password without leaving it in the chat</h1>
-        <p>Envi Send locks it in your browser and gives you a link. Only the people you choose can open it, and it stops working when you say.</p>
-        <ul className="welcome-kinds"><li><Key />Logins</li><li><Env />.env files</li><li><File />Files up to 25 MB</li><li><Text />Text</li></ul>
-        {failed && <Problem>Signing in didn't work. Try again.</Problem>}
-        <div className="buttons"><a className="button big accent" href="/sign-in">Sign in to send</a></div>
-        <p className="note">Free with an Envi account. The people you send to don't need one.</p>
-      </div>
-      <Picture />
-    </main>
-  );
+const TRIED = "envi-send-signing-in";
+const asked = new URLSearchParams(location.search);
+/** This address is the app. What Send is, is explained at envisecrets.com/send, so nobody stops here to read about it. */
+function SignIn() {
+  const [why] = useState(() => {
+    if (asked.has("signed-out")) return "You're signed out";
+    if (asked.get("sign-in") === "failed") return "Signing in didn't finish";
+    try {
+      // Back again already, and still not signed in: the browser may refuse cookies. Don't go round in circles.
+      if (Date.now() - Number(sessionStorage.getItem(TRIED)) < 15_000) return "Signing in didn't finish";
+      sessionStorage.setItem(TRIED, String(Date.now()));
+    } catch { /* It goes round once more at most: the person can stop it. */ }
+    location.replace("/sign-in");
+    return "";
+  });
+  if (!why) return <Waiting />;
+  return <main className="notice"><Mark size={52} /><h1>{why}</h1><a className="button big accent" href="/sign-in">Sign in</a><a className="link" href="https://envisecrets.com/send">About Envi Send</a></main>;
 }
-
-const SHOWN = ["DATABASE_URL", "REDIS_URL", "STRIPE_KEY", "SESSION_SECRET", "RESEND_API_KEY"];
-/** Both ends of a send, for wide screens. Decoration: every name in it is made up. */
-const Picture = () => (
-  <div className="picture" aria-hidden="true">
-    <div className="pic pic-you">
-      <small>You</small>
-      <div className="pic-kinds"><span><Text />Text</span><span><Key />Login</span><span data-on=""><Env />.env</span><span><File />File</span></div>
-      <div className="pic-env">{SHOWN.map((name) => <p key={name}><b>{name}</b>=<i>{"•".repeat(name.length + 4)}</i></p>)}</div>
-      <div className="pic-row"><span className="pic-person">ben@example.com</span><span>Once, for 24 hours</span></div>
-    </div>
-    <div className="pic-link"><Mark size={30} busy /><code>share.envisecrets.com/s/q3J9xVb</code><b>Copied</b></div>
-    <div className="pic pic-ben">
-      <small>Ben</small>
-      <p>Your code</p>
-      <div className="pic-code">{[..."418205"].map((digit, i) => <b key={i}>{digit}</b>)}</div>
-      <span className="pic-reveal">Reveal</span>
-    </div>
-  </div>
-);
+const Waiting = () => <main className="notice" aria-busy="true"><Mark size={52} busy /><span className="hidden">Loading</span></main>;
 
 function Home({ person, onSignedOut }: { person: Me; onSignedOut: () => void }) {
   const [place, setPlace] = useState(here);
