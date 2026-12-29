@@ -1,0 +1,290 @@
+<title>Envi Send architecture</title>
+<meta name="claude:search" content="A technical guide to how Envi Send works: an end-to-end encrypted, expiring link for text, logins, .env files and files. Covers the keys, AES-256-GCM, HKDF, post-quantum safety, Postgres tables, R2 storage, email codes, view counting, the API and attacks. Has a live encryption demo and a self-test. Black, white and orange, made for reading on a phone.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fafafa,#000);--card:light-dark(#fff,#121212);--soft:light-dark(#f0f0f0,#1b1b1b);--line:light-dark(#e2e2e2,#2a2a2a);--ink:light-dark(#000,#fafafa);--quiet:light-dark(#5c5c5c,#a6a6a6);--ember:#ff6a24;--bad:light-dark(#c81e1e,#ff7b72);--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,sans-serif;letter-spacing:-.008em;overflow-x:clip;-webkit-font-smoothing:antialiased}
+.band{padding-block:clamp(36px,6vw,76px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1080px;margin:auto}
+.ember{background:var(--ember);color:#000}.black{background:light-dark(#000,#0d0d0d);color:#fafafa}
+h1{font-size:clamp(36px,8vw,60px);line-height:1.02;letter-spacing:-.045em;font-weight:700;margin:0 0 18px;text-wrap:balance}
+h2{font-size:clamp(27px,5vw,38px);line-height:1.08;letter-spacing:-.035em;font-weight:680;margin:0 0 16px;text-wrap:balance}
+h3{font-size:19px;letter-spacing:-.02em;margin:34px 0 8px}
+p,ul,ol{margin:0 0 16px;max-width:68ch}ul,ol{padding-left:1.2em}li{margin-bottom:7px}
+a{color:inherit;text-decoration-color:var(--ember);text-decoration-thickness:2px;text-underline-offset:3px}
+code{font:.9em var(--mono);overflow-wrap:anywhere}
+pre{font:13.5px/1.6 var(--mono);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:0 0 18px;overflow-x:auto}
+pre code{font:inherit;overflow-wrap:normal}
+.black pre{background:#1a1a1a;border-color:#333}
+.hero{display:grid;gap:34px;align-items:center}
+.hero p{font-size:18px}
+.scroll{display:flex;gap:8px;overflow-x:auto;padding-block:12px;scrollbar-width:none}
+.scroll a{flex:none;padding:8px 15px;border-radius:30px;background:var(--soft);text-decoration:none;font-size:15px;font-weight:500}
+nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding-inline:max(5vw,16px,env(safe-area-inset-left,0px)) max(5vw,16px,env(safe-area-inset-right,0px))}
+body::before{content:"";position:fixed;z-index:3;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg)}
+table{border-collapse:collapse;width:100%;font-size:15.5px;margin-bottom:18px}
+th,td{text-align:start;vertical-align:top;padding:11px 14px 11px 0;border-bottom:1px solid var(--line)}
+th{font-weight:500;color:var(--quiet);font-size:14px}
+.black th,.black td{border-color:#333}.black th{color:#aaa}
+td:first-child{font-weight:550}
+.two{display:grid;gap:0 48px}
+.note{padding:16px 18px;border-radius:18px;background:var(--soft);margin-bottom:18px;max-width:72ch}.note p:last-child{margin:0}
+.steps{list-style:none;padding:0;max-width:none;display:grid;gap:12px;counter-reset:s}
+.steps li{counter-increment:s;margin:0;display:grid;grid-template-columns:38px 1fr;gap:12px;align-items:start}
+.steps li::before{content:counter(s);display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ember);color:#000;font-weight:650;font-size:15px}
+.steps b{display:block}
+.bytes{display:flex;border-radius:14px;overflow:hidden;font-size:14px;font-weight:550;margin:0 0 8px;color:#000}
+.bytes span{padding:14px 10px;text-align:center;line-height:1.25}
+.demo{background:var(--card);color:var(--ink);border-radius:24px;padding:clamp(16px,4vw,28px);display:grid;gap:14px}
+.demo label{display:grid;gap:6px;font-size:14px;color:var(--quiet)}
+textarea{font:16px/1.5 inherit;font-family:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px;width:100%;resize:vertical}
+.out{font:13.5px/1.6 var(--mono);background:var(--bg);border-radius:14px;padding:12px;overflow-wrap:anywhere;word-break:break-all;max-height:150px;overflow-y:auto}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button{font:550 15.5px Inter,system-ui,sans-serif;min-height:46px;padding:0 18px;border:0;border-radius:14px;background:var(--soft);color:var(--ink);cursor:pointer}
+button.go{background:var(--ember);color:#000}
+button:focus-visible,a:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.said{font-weight:550;min-height:1.6em;margin:0}.said[data-bad]{color:var(--bad)}
+details{border-bottom:1px solid var(--line);max-width:78ch}summary{cursor:pointer;padding:15px 0;font-weight:550}details p{color:var(--quiet)}
+svg text{font-family:Inter,system-ui,sans-serif}
+@media(min-width:820px){.hero{grid-template-columns:1.1fr .9fr;gap:64px}.two{grid-template-columns:1fr 1fr}.steps{grid-template-columns:1fr 1fr;gap:18px 40px}}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-bottom:1px solid var(--line)}.black .stack tr{border-color:#333}.stack td{border:0;padding:2px 0}.stack td:not(:first-child){color:var(--quiet)}.black .stack td:not(:first-child){color:#bbb}}
+</style>
+
+<header class="band ember" style="margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 3rem)"><div class="in hero">
+<div>
+<svg width="58" height="58" viewBox="0 0 38 38" aria-hidden="true" style="margin-bottom:22px"><path fill="none" stroke="#000" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" d="M19.79 6 32.79 19 19.79 32"/><circle cx="5.21" cy="9.81" r="5" fill="#fff"/><circle cx="14.4" cy="19" r="5" fill="#fff"/><circle cx="5.21" cy="28.19" r="5" fill="#fff"/></svg>
+<h1>How Envi Send keeps a secret</h1>
+<p>Someone locks a secret in their browser and sends a link. Our server stores the locked box. The key is in the link, in a part that browsers never send to a server.</p>
+<p>So we hold a box we can't open. Everything on this page follows from that.</p>
+<p style="font-size:15px;margin:0">This is the design we build from, as of 29 December 2026. Envi Send isn't live yet.</p>
+</div>
+<svg viewBox="0 0 360 396" role="img" aria-label="The locked box goes from the sender's browser through Envi to the recipient's browser. The link with the key goes around Envi, straight from person to person." style="width:100%;max-width:430px;margin:auto">
+<rect x="6" y="6" width="236" height="92" rx="22" fill="#000"/><text x="26" y="42" fill="#fff" font-size="18" font-weight="650">Sender's browser</text><text x="26" y="70" fill="#ddd" font-size="15">Makes the key, locks it</text>
+<rect x="6" y="152" width="236" height="92" rx="22" fill="#fff"/><text x="26" y="188" fill="#000" font-size="18" font-weight="650">Envi</text><text x="26" y="216" fill="#333" font-size="15">Locked box, no key</text>
+<rect x="6" y="298" width="236" height="92" rx="22" fill="#000"/><text x="26" y="334" fill="#fff" font-size="18" font-weight="650">Recipient's browser</text><text x="26" y="362" fill="#ddd" font-size="15">Has both, opens it</text>
+<g stroke="#000" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M124 106v36m-9-9 9 9 9-9"/><path d="M124 252v36m-9-9 9 9 9-9"/><path d="M252 52h20a34 34 0 0 1 34 34v224a34 34 0 0 1-34 34h-14m10-10-10 10 10 10" stroke="#fff"/></g>
+<text x="142" y="130" font-size="15" font-weight="600" fill="#000">box</text><text x="142" y="276" font-size="15" font-weight="600" fill="#000">box</text>
+<text transform="translate(334 198) rotate(90)" text-anchor="middle" font-size="16" font-weight="650" fill="#000">the link, with the key</text>
+</svg>
+</div></header>
+
+<nav aria-label="Sections"><div class="in scroll"><a href="#parts">Parts</a><a href="#journey">Journey</a><a href="#crypto">Encryption</a><a href="#quantum">Post-quantum</a><a href="#storage">Storage</a><a href="#codes">Email codes</a><a href="#views">Counting opens</a><a href="#api">API</a><a href="#attacks">Attacks</a><a href="#limits">Limits</a><a href="#test">Test yourself</a></div></nav>
+
+<section class="band" id="parts"><div class="in">
+<h2>Two websites, one database, one file store</h2>
+<p>Senders and recipients use different addresses, served by different programs. The recipient's page is the one that opens secrets, so it stays small and knows nothing about Envi accounts.</p>
+<table class="stack"><thead><tr><th>Part</th><th>What it does</th><th>Runs on</th></tr></thead><tbody>
+<tr><td>send.envisecrets.com</td><td>Sign in, create a send, see who opened it. Also runs the clean-up every 15 minutes</td><td>Cloudflare Worker</td></tr>
+<tr><td>share.envisecrets.com</td><td>Every share link. Email check, then opens the box. No sign-in, no cookies from the other site</td><td>A second Cloudflare Worker</td></tr>
+<tr><td>Database</td><td>Who sent what to whom, until when, how often it was opened, and the locked key</td><td>Postgres on Neon, in a project of its own</td></tr>
+<tr><td>File store</td><td>The locked boxes themselves, up to 25 MB each</td><td>Cloudflare R2, private</td></tr>
+<tr><td>Envi Auth</td><td>Signs the sender in. Same account as Secrets, Vault and Authenticator</td><td>Already live</td></tr>
+</tbody></table>
+<div class="two"><div><h3>Why Postgres here, when Vault uses D1?</h3><p>Send has rules that must hold when many requests arrive at the same moment: one open means one open. Postgres gives real transactions and row locks over several tables. Vault only swaps one locked item for a newer one, which D1 does well.</p></div>
+<div><h3>Why keep the box out of the database?</h3><p>A 25 MB file in a database row makes backups big and queries slow. R2 is made for files and streams them. It also means that stealing one of the two isn't enough to have everything we store.</p></div></div>
+</div></section>
+
+<section class="band" id="journey" style="background:var(--card)"><div class="in">
+<h2>What happens to one secret</h2>
+<ol class="steps">
+<li><div><b>The browser makes three random things</b>A content key, a link secret and a public link id. None of them comes from a password.</div></li>
+<li><div><b>It locks the content</b>With the content key. A second small box holds the file name and type, so we don't see those either.</div></li>
+<li><div><b>It locks the content key</b>With a key made from the link secret. This is the wrapped key.</div></li>
+<li><div><b>It uploads the locked parts</b>The box goes to R2. The wrapped key, recipients and expiry go to Postgres.</div></li>
+<li><div><b>The sender copies the link</b>We never email it. If we did, one hacked inbox would have both the link and the code.</div></li>
+<li><div><b>The recipient types their email</b>If it's on the list, they get a six-digit code. If it isn't, the page looks exactly the same.</div></li>
+<li><div><b>They press Reveal</b>Only now does an open count. Link previews and refreshes don't use one up.</div></li>
+<li><div><b>Their browser opens the box</b>It takes the link secret from the address, unlocks the content key, then the content.</div></li>
+</ol>
+<h3>The link</h3>
+<pre><code>https://share.envisecrets.com/s/q3J9…22 letters…#Zk8v…43 letters…
+                                 link id        link secret
+                                 we see it      we never see it</code></pre>
+<p>Everything after <code>#</code> is the fragment. Browsers keep it to themselves: it isn't in the request, so it can't end up in our logs. The page removes it from the address bar once it has read it.</p>
+</div></section>
+
+<section class="band" id="crypto"><div class="in">
+<h2>One key for the content, another for the key</h2>
+<p>This is called <b>envelope encryption</b>. The content is locked once. The key to it is small, so it can be locked again and again without touching a 25 MB file. That's how <b>Replace link</b> works: new link secret, new wrapped key, same box.</p>
+<table class="stack"><thead><tr><th>Secret</th><th>What it is</th><th>Who has it</th></tr></thead><tbody>
+<tr><td>Content key</td><td>32 random bytes. Locks the content and its name</td><td>Sender's and recipient's browsers</td></tr>
+<tr><td>Link secret</td><td>32 random bytes after the #</td><td>Whoever has the link</td></tr>
+<tr><td>Link key</td><td>Made from the link secret when needed, never stored</td><td>The browsers, for a moment</td></tr>
+<tr><td>Wrapped key</td><td>The content key, locked with the link key</td><td>Our database. Useless without the link</td></tr>
+</tbody></table>
+<h3>The algorithms, and why these</h3>
+<table class="stack"><thead><tr><th>Job</th><th>Algorithm</th><th>Why</th></tr></thead><tbody>
+<tr><td>Lock data</td><td>AES-256-GCM</td><td>Hides the content and notices any change. Built into every browser, and fast because processors have special instructions for it</td></tr>
+<tr><td>One secret into a key for one job</td><td>HKDF-SHA-256</td><td>The link secret is never used directly. A different job or a different link gives an unrelated key</td></tr>
+<tr><td>Random bytes</td><td>The system's generator</td><td>The browser asks the operating system. Never Math.random, which can be predicted</td></tr>
+<tr><td>Email codes and tokens on our side</td><td>HMAC-SHA-256 and SHA-256</td><td>We store fingerprints. A stolen database has no working codes or cookies in it</td></tr>
+<tr><td>Checking sign-ins</td><td>ES256</td><td>Envi Auth signs, Send only needs its public key</td></tr>
+</tbody></table>
+<p>There's no Argon2 here, unlike in Vault. Argon2 makes guessing slow, which matters for passwords that people think up. Nobody can guess 32 random bytes, so slowness would add nothing.</p>
+<p>The code comes from our own library, <a href="https://github.com/envilabs/crypto">envilabs/crypto</a>, so Send doesn't have a second copy of it.</p>
+<h3>What a locked box looks like</h3>
+<div class="bytes"><span style="background:#ffc07a;flex:2">Nonce<br>12 bytes</span><span style="background:#ff6a24;flex:5">Locked content<br>same length as the original</span><span style="background:#ff9b3d;flex:2">Tag<br>16 bytes</span></div>
+<p>The <b>nonce</b> is random and different each time, so locking the same text twice gives two different boxes. It isn't secret. Using one twice with the same key would break AES-GCM badly. Each content key locks just two boxes here, so that is as good as impossible. The <b>tag</b> is a seal: change one bit anywhere and the box refuses to open.</p>
+<h3>Each box knows where it belongs</h3>
+<p>Every box is locked together with a short text, its <b>context</b>. It isn't secret and isn't stored in the box, but it must match to open it.</p>
+<pre><code>envi-send|payload|v1|{send id}
+envi-send|meta|v1|{send id}
+envi-send|wrap|v1|{send id}|{link id}
+envi-send/link/v1/{link id}      (for HKDF)</code></pre>
+<p>Without it, a hacked server could swap the box of one send into another and the browser would open it happily. With it, the browser gets an error.</p>
+<h3>Hiding the size</h3>
+<p>Encryption doesn't hide length. A 9-letter password and a 200-line file look different. Text, logins and .env files are filled up with spaces to the next 1,024 bytes first. Files aren't, because the padding would have to be large to help, so we can see roughly how big a file is.</p>
+</div></section>
+
+<section class="band black"><div class="in">
+<h2>Try it: lock something</h2>
+<p>This is real AES-256-GCM running in your browser. Nothing leaves this page.</p>
+<div class="demo">
+<label for="plain">Your secret<textarea id="plain" rows="2">DATABASE_URL=postgres://maple:sample@db.example</textarea></label>
+<div class="row"><button class="go" id="lock">Lock it</button><button id="unlock">Open it</button><button id="break">Change one byte</button><button id="move">Move it to another send</button></div>
+<div><small>What the server stores</small><div class="out" id="box">Press Lock it</div></div>
+<div><small>What only the link has</small><div class="out" id="key">Press Lock it</div></div>
+<p class="said" id="said" role="status"></p>
+</div>
+</div></section>
+
+<section class="band" id="quantum"><div class="in">
+<h2>Post-quantum, without a post-quantum algorithm</h2>
+<p>A large quantum computer would break the maths behind <b>public-key</b> encryption: RSA and elliptic curves. That's why Envi Secrets uses X-Wing, which adds ML-KEM. Two sides who share nothing yet have to agree on a key in public, and that agreement is what a quantum computer attacks.</p>
+<p>Send has no such step. The key travels inside the link, from person to person. There's no public key on our server to attack, so there is nothing for ML-KEM to replace.</p>
+<table class="stack"><thead><tr><th>Piece</th><th>Against a quantum computer</th><th>Verdict</th></tr></thead><tbody>
+<tr><td>AES-256-GCM</td><td>Grover's algorithm at best halves the strength: from 256 bits to about 128. Still far out of reach</td><td>Safe</td></tr>
+<tr><td>HKDF, HMAC, SHA-256</td><td>The same halving at most, from 256-bit secrets</td><td>Safe</td></tr>
+<tr><td>Connection to our servers (TLS)</td><td>Cloudflare and current browsers agree on keys with X25519 and ML-KEM-768 together. An old browser falls back to X25519 alone</td><td>Safe in current browsers</td></tr>
+<tr><td>Sign-in tokens (ES256)</td><td>Could be forged by someone who has such a computer at that moment. Recording them today gives nothing</td><td>Replace later</td></tr>
+</tbody></table>
+<div class="note"><p><b>Record now, open later.</b> Suppose someone records everything today and breaks the connection in 2040. They get the locked box and the wrapped key. The link secret never crossed our connection, so they still can't open anything. That holds even in an old browser.</p></div>
+<p>The weak spot is the chat app that carried the link. If its history is ever read, the link is in it. Expiry helps: by then we've deleted the box.</p>
+<p>If we later let senders copy their links on every device, those keys need protecting per account. That's the place where X-Wing could be useful.</p>
+</div></section>
+
+<section class="band" id="storage" style="background:var(--card)"><div class="in">
+<h2>What we store, and what we can read</h2>
+<div class="two"><div><h3>We can see</h3><ul><li>The sender's account and email</li><li>Recipients' emails</li><li>The name the sender gave it</li><li>Kind (text, login, .env, file) and rough size</li><li>When it was made, opened and expires</li></ul></div>
+<div><h3>We can't see</h3><ul><li>The content</li><li>The file's name and type</li><li>The content key and link secret</li><li>The full link, after it's made</li></ul></div></div>
+<h3>Tables</h3>
+<table class="stack"><thead><tr><th>Table</th><th>One row for each</th><th>Worth knowing</th></tr></thead><tbody>
+<tr><td><code>senders</code></td><td>Person who has sent something</td><td>Daily count, and whether we blocked them for abuse</td></tr>
+<tr><td><code>sends</code></td><td>Secret</td><td>Kind, mode, expiry, allowed opens, where the box is in R2</td></tr>
+<tr><td><code>links</code></td><td>Link, old ones too</td><td>The wrapped key. The database allows one live link per send</td></tr>
+<tr><td><code>recipients</code></td><td>Person allowed to open it</td><td>Email and number of opens</td></tr>
+<tr><td><code>challenges</code></td><td>Emailed code</td><td>Fingerprint of the code and wrong tries. Made for unlisted emails too</td></tr>
+<tr><td><code>grants</code></td><td>Verified email</td><td>10 minutes to press Reveal. Token stored as a hash</td></tr>
+<tr><td><code>views</code></td><td>Counted open</td><td>10 minutes to download again if the connection drops</td></tr>
+<tr><td><code>events</code></td><td>Thing that happened</td><td>The timeline the sender sees</td></tr>
+<tr><td><code>reports</code></td><td>Abuse report</td><td>What the reporter wrote</td></tr>
+</tbody></table>
+<h3>How long it stays</h3>
+<ul><li>The box is deleted within about 15 minutes of expiring, being cancelled or being opened by everyone it was for.</li><li>Uploads that never finished go after an hour.</li><li>The record (who, when) goes 30 days after expiry.</li></ul>
+<p>Access never waits for this job. Every request checks the expiry itself, so an expired send is closed even if the clean-up is broken.</p>
+<h3>The sender's own copy</h3>
+<p>To copy a link again, the sender's browser keeps the content key and link secret in IndexedDB. They're locked with a key that the browser will use but never hand out, not even to our own code. So this works in the browser that made the send, and nowhere else.</p>
+</div></section>
+
+<section class="band" id="codes"><div class="in">
+<h2>Email codes that don't give the list away</h2>
+<p>The link alone shouldn't be enough in Private mode, because links get forwarded. So the recipient also proves that they can read a listed inbox.</p>
+<p>The danger is in the small differences. If the page said "this email isn't on the list", anyone with the link could find out who it was for. So both cases get the same answer, at the same speed:</p>
+<ul><li>An unlisted email gets a <b>decoy</b>: a real row with a random code that nobody is sent.</li><li>Tries run out the same way, and so does the lock.</li><li>The email is sent after the reply, so its delay can't be measured.</li></ul>
+<h3>Why six digits are enough</h3>
+<p>There are a million codes. You get 5 tries per code and 10 wrong tries in total before that email is locked and the sender has to unlock it. That's a 1 in 100,000 chance, and the guesser needs the link too.</p>
+<p>The count goes up <b>before</b> the code is compared, in one database step. Otherwise 100 guesses sent at the same moment could all see "0 tries so far".</p>
+<pre><code>UPDATE challenges SET attempts = attempts + 1
+ WHERE id = $1 AND attempts &lt; 5
+   AND used_at IS NULL AND expires_at > now()
+RETURNING code_hash;   -- no row: no guess</code></pre>
+<p>We store <code>HMAC(server secret, id + code)</code>, not a plain hash. A plain hash of six digits can be undone in a second by trying all million. The secret isn't in the database, so a stolen database doesn't help.</p>
+<div class="note"><p><b>Be clear about what this check is.</b> The link secret is cryptography. The email check is a rule our server enforces. Someone who had the link <i>and</i> a copy of our database and files could skip the email step.</p></div>
+</div></section>
+
+<section class="band black" id="views"><div class="in">
+<h2>One open means one open</h2>
+<p>Twenty tabs press Reveal at the same moment on a send that opens once. The wrong way is to read the count, check it, then write it: all twenty read zero. The right way is to check and count in a single statement.</p>
+<pre><code>UPDATE recipients r SET opens = opens + 1
+  FROM sends s
+ WHERE r.id = $1 AND s.id = r.send_id
+   AND s.expires_at > now() AND s.cancelled_at IS NULL
+   AND r.opens &lt; s.max_opens
+RETURNING r.id;</code></pre>
+<p>Postgres locks the row for the first one. The others wait, look at the row again, see that the count has changed and match nothing. No row back means no access. The database decides, so it doesn't matter how many servers are asking.</p>
+<p>A counted open gives a 10-minute pass for that link. If a download stops halfway, trying again doesn't use up another open.</p>
+</div></section>
+
+<section class="band" id="api"><div class="in">
+<h2>The API</h2>
+<h3>For senders: signed in, and only their own sends</h3>
+<table class="stack"><thead><tr><th>Request</th><th>What it does</th></tr></thead><tbody id="mine"></tbody></table>
+<h3>For recipients: no account</h3>
+<table class="stack"><thead><tr><th>Request</th><th>What it does</th></tr></thead><tbody id="theirs"></tbody></table>
+<ul><li>Someone else's send answers 404, not 403. A 403 would confirm that it exists.</li><li>Expired, cancelled, replaced and made-up links all get one answer: "This link isn't available."</li><li>Login and .env can't be sent to "anyone with the link". The server refuses, not just the button.</li></ul>
+<h3>Signing in</h3>
+<p>Send uses Envi Auth with OAuth and PKCE, like Vault. The long sign-in is in a cookie that JavaScript can't read. Its name starts with <code>__Host-</code>, so browsers only ever send it to send.envisecrets.com, never to the share site. The page itself gets a token that works for ten minutes.</p>
+</div></section>
+
+<section class="band" id="attacks" style="background:var(--card)"><div class="in">
+<h2>What happens if…</h2>
+<table class="stack"><thead><tr><th>Attack</th><th>Result</th></tr></thead><tbody>
+<tr><td>Our database and file store are both stolen</td><td>Locked boxes and wrapped keys. Nothing opens without the links. The emails and names of sends are exposed</td></tr>
+<tr><td>Someone finds the link, Private mode</td><td>They need a code from a listed inbox as well</td></tr>
+<tr><td>Someone finds the link, Open mode</td><td>They can open it. That's what Open means, so it isn't allowed for logins and .env files</td></tr>
+<tr><td>The recipient's inbox is hacked</td><td>The code alone does nothing. The link was never emailed by us</td></tr>
+<tr><td>The database is changed to swap boxes</td><td>The context doesn't match and the browser refuses</td></tr>
+<tr><td>A file has HTML or a script in it</td><td>It's shown as plain text or only downloaded. The page also blocks code that isn't ours</td></tr>
+<tr><td>A chat app opens the link for a preview</td><td>Nothing is counted or revealed</td></tr>
+<tr><td>Someone uses Send for phishing</td><td>Recipients can report it. We can turn off a send and block an account without reading it</td></tr>
+<tr><td><b>We send you bad code</b></td><td>It could take what you open. Every website has this problem</td></tr>
+</tbody></table>
+</div></section>
+
+<section class="band" id="limits"><div class="in">
+<h2>What it can't do</h2>
+<ul><li><b>Take back what someone saw.</b> Cancelling stops new opens. A recipient may have copied it already, so change the password if it matters.</li><li><b>Check files for viruses.</b> We can't look inside, and the page says so before a download.</li><li><b>Hide who sent to whom.</b> We need the emails to check the codes.</li><li><b>Prove our website is honest.</b> The code is loaded from us each time.</li></ul>
+<p>Our crypto library and Send haven't had an outside review yet.</p>
+<table class="stack"><thead><tr><th>Limit</th><th>Private</th><th>Anyone with the link</th></tr></thead><tbody>
+<tr><td>Kinds</td><td>Text, login, .env, file</td><td>Text, file</td></tr>
+<tr><td>Expiry</td><td>24 hours, or 1 hour to 30 days</td><td>7 days, or 1 hour to 30 days</td></tr>
+<tr><td>Opens</td><td>1 each, up to 10</td><td>No limit, or a number you choose</td></tr>
+<tr><td>People</td><td>1 to 20</td><td>Not asked</td></tr>
+</tbody></table>
+<p>Text and logins hold 10,000 characters, .env files 256 KB, and files 25 MB. Each account gets 20 sends a day and 500 MB at once.</p>
+</div></section>
+
+<section class="band" id="test" style="background:var(--card)"><div class="in">
+<h2>Test yourself</h2>
+<p>Answer out loud before you open one. These are the questions an interviewer would ask.</p>
+<details><summary>Why can't the server read the link secret, even though people open the link on our website?</summary><p>It's in the URL fragment, after the #. Browsers don't include the fragment in the HTTP request. Only JavaScript on the page can read it.</p></details>
+<details><summary>Why lock the content key with a second key, instead of putting the content key in the link?</summary><p>So a link can be replaced. A new link secret locks the same content key again, and the old wrapped key is refused. Without the second layer, you'd have to encrypt and upload the content again.</p></details>
+<details><summary>What does GCM add over plain AES?</summary><p>Authentication. Plain AES modes hide data but don't notice changes. GCM adds a tag, so a changed box, a wrong key or a wrong context all fail to open.</p></details>
+<details><summary>Why isn't ML-KEM used here?</summary><p>ML-KEM protects a key agreement between sides who share no secret. Here the sender hands over the key inside the link. There's no key agreement to protect, and AES-256 is strong enough against known quantum attacks.</p></details>
+<details><summary>Why is a plain SHA-256 of a six-digit code a mistake?</summary><p>There are only a million inputs. An attacker with the database hashes them all and compares. HMAC with a secret kept outside the database stops that.</p></details>
+<details><summary>Two people press Reveal at once on a one-open send. What stops both?</summary><p>One UPDATE that checks and counts together. The second waits for the row lock, checks the condition again on the new row, and matches nothing.</p></details>
+<details><summary>Why send no email when an address isn't listed, but still create a code?</summary><p>So the reply, the timing, the tries and the lock are the same. Otherwise anyone with the link could find out who the secret was for.</p></details>
+</div></section>
+<script>
+{
+const $=id=>document.getElementById(id),rows=(id,list)=>{$(id).innerHTML=list.map(([a,b])=>`<tr><td><code>${a}</code></td><td>${b}</td></tr>`).join('')};
+rows('mine',[['POST /api/sends','Saves the locked key, recipients and rules. Checks the limits'],['PUT /api/sends/:id/payload','Streams the locked box to R2'],['POST /api/sends/:id/finish','Checks the stored size and opens the send'],['GET /api/sends','The list, with status'],['GET /api/sends/:id','Recipients and timeline'],['PATCH /api/sends/:id','New name or expiry'],['POST /api/sends/:id/link','Replaces the link. The old one stops at once'],['POST /api/sends/:id/recipients/:rid/unlock','Lets a locked recipient try again'],['POST /api/sends/:id/cancel','Ends access at once'],['DELETE /api/sends/:id','Deletes the box, then the record']]);
+rows('theirs',[['GET /api/s/:link','Private or open, and whether it works. Nothing else'],['POST /api/s/:link/code','Takes an email. Always answers 202'],['POST /api/s/:link/verify','Takes the code, gives a 10-minute pass'],['POST /api/s/:link/reveal','Counts one open, returns the wrapped key'],['GET /api/s/:link/payload','Streams the locked box'],['POST /api/s/:link/report','Reports abuse']]);
+const te=new TextEncoder(),hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join(' ');
+let raw,box;
+const say=(t,bad)=>{$('said').textContent=t;$('said').toggleAttribute('data-bad',!!bad)};
+const opts=(iv,send)=>({name:'AES-GCM',iv,additionalData:te.encode('envi-send|payload|v1|'+send)});
+const show=()=>{$('box').textContent=hex(box);$('key').textContent=hex(raw)};
+const key=()=>crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
+async function lock(){raw=crypto.getRandomValues(new Uint8Array(32));const iv=crypto.getRandomValues(new Uint8Array(12));const c=new Uint8Array(await crypto.subtle.encrypt(opts(iv,'maple'),await key(),te.encode($('plain').value)));box=new Uint8Array(12+c.length);box.set(iv);box.set(c,12);show();say('Locked. Press it again: same text, completely different box.')}
+async function open(send){try{const p=await crypto.subtle.decrypt(opts(box.slice(0,12),send),await key(),box.slice(12));say('Opened: '+new TextDecoder().decode(p))}catch{say(send==='maple'?'Refused. The tag no longer matches, so the browser shows nothing at all.':'Refused. The box and key are fine, but this box belongs to another send.',true)}}
+const safe=f=>async()=>{try{if(!box)await lock();await f()}catch{say("This browser doesn't allow encryption on this page.",true)}};
+$('lock').onclick=safe(lock);$('unlock').onclick=safe(()=>open('maple'));$('move').onclick=safe(()=>open('birch'));
+$('break').onclick=safe(()=>{box[20]^=1;show();say('One bit changed in the locked box. Now press Open it.')});
+safe(lock)();
+}
+</script>

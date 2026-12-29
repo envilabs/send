@@ -1,0 +1,65 @@
+# Envi Send
+
+Send a password, a login, an `.env` file or a document through a link. It is locked in the sender's browser. Only the
+people they choose can open it, and it stops working when they say.
+
+It isn't live yet, and it hasn't had an outside security review.
+
+## How it keeps things safe
+
+- A random key locks the content with AES-256-GCM. A second random secret, in the link after the `#`, locks that key.
+  Browsers never send that part to a server, so we store a box we can't open.
+- There is no public-key encryption for a quantum computer to break. The key travels inside the link.
+- In private mode, the recipient also shows that they can read a listed inbox. An email that isn't listed gets exactly
+  the same answers.
+- One open means one open, even when twenty people press the button together. Looking at the link counts nothing.
+- Logins and `.env` files can't be sent to "anyone with the link".
+
+**What it can't do.** It can't take back what someone has seen, and it can't check a locked file for viruses. We do see
+the sender, the recipients' emails, the name of a send, its kind, rough size and times. And a website is code that arrives
+fresh from a server: someone who took over ours could send you different code.
+
+The full explanation, with a live demo, is in [docs/envi-send-architecture.html](docs/envi-send-architecture.html).
+
+## The parts
+
+| Folder | What it is |
+|---|---|
+| `shared` | Locking and opening, and the rules that both sides check |
+| `server/app.ts` | The server for send.envisecrets.com: signing in, your own sends, the clean-up |
+| `server/share.ts` | The server for share.envisecrets.com: codes, opening, reports. It knows nothing about Envi accounts |
+| `web/app`, `web/share` | The pages for each address |
+| `migrations` | The Postgres tables |
+
+The locked boxes are in R2, everything else is in Postgres.
+
+## Run it
+
+You need [Bun](https://bun.sh) and Postgres 16 or newer. Nothing here uses a database that is already running.
+
+```bash
+bun install
+bun run try
+```
+
+Then open http://send.localhost:8906 in Chrome. Signing in is pretended, the data is gone when you stop, and emails with
+their codes are printed in the terminal. `bun run dev` keeps its data and signs in through Envi Auth on your computer.
+
+```bash
+bun run typecheck
+bun test test/unit
+bun run test:browser
+```
+
+## Abuse
+
+Recipients can report a link. `bun run admin` lists the reports, turns off a send and blocks a sender. It needs
+`DATABASE_URL`, and can't show what was sent.
+
+## Before it goes live
+
+1. A Neon project of its own. Apply the tables with `DATABASE_URL=... bun scripts/postgres.ts`.
+2. A private R2 bucket.
+3. `send` registered in Envi Auth, with `https://send.envisecrets.com/callback`.
+4. An `env.production` part in both `wrangler` files, with the clean-up every 15 minutes in the first.
+5. Secrets: `DATABASE_URL` for both, and `CODE_SECRET` and `RESEND_API_KEY` for the share server only.
