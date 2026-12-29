@@ -69,6 +69,14 @@ function Home({ person, onSignedOut }: { person: Me; onSignedOut: () => void }) 
     return () => removeEventListener("popstate", back);
   }, []);
 
+  // A file dropped beside the form would make the browser leave this page to show it.
+  useEffect(() => {
+    const stay = (e: DragEvent) => e.preventDefault();
+    addEventListener("dragover", stay);
+    addEventListener("drop", stay);
+    return () => { removeEventListener("dragover", stay); removeEventListener("drop", stay); };
+  }, []);
+
   const failed = useCallback((e: unknown) => { if (e instanceof SignedOut) onSignedOut(); else setProblem("Your sends didn't load."); }, [onSignedOut]);
   const load = useCallback(async () => {
     try {

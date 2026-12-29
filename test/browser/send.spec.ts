@@ -192,6 +192,7 @@ test("what was sent can be saved to Vault", async ({ browser }) => {
 test("on a desk: a dropped file, the keyboard, and the table beside one send", async ({ browser }) => {
   const ada = await signedIn(browser);
   await ada.setViewportSize({ width: 1280, height: 800 });
+  await expect(ada.getByRole("heading", { name: "What do you want to send?" })).toBeVisible();
   const drop = (name: string, text: string) => ada.evaluate(([n, t]) => { const data = new DataTransfer(); data.items.add(new File([t!], n!)); window.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true })); }, [name, text]);
   await drop(".env.local", "A=1\nB=2\n");
   await expect(ada.getByText("2 values")).toBeVisible();
