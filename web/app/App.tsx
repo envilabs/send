@@ -34,7 +34,7 @@ function Welcome() {
   const failed = new URLSearchParams(location.search).get("sign-in") === "failed";
   return (
     <main className="welcome">
-      <header><Logo /></header>
+      <header><Logo /><nav aria-label="More"><a href="https://github.com/envilabs/send">Code</a><a className="button dark" href="/sign-in">Sign in</a></nav></header>
       <div className="welcome-mark"><Mark size={260} /></div>
       <div className="welcome-text">
         <h1>Send a password without leaving it in the chat</h1>
@@ -44,9 +44,30 @@ function Welcome() {
         <div className="buttons"><a className="button big accent" href="/sign-in">Sign in to send</a></div>
         <p className="note">Free with an Envi account. The people you send to don't need one.</p>
       </div>
+      <Picture />
     </main>
   );
 }
+
+const SHOWN = ["DATABASE_URL", "REDIS_URL", "STRIPE_KEY", "SESSION_SECRET", "RESEND_API_KEY"];
+/** Both ends of a send, for wide screens. Decoration: every name in it is made up. */
+const Picture = () => (
+  <div className="picture" aria-hidden="true">
+    <div className="pic pic-you">
+      <small>You</small>
+      <div className="pic-kinds"><span><Text />Text</span><span><Key />Login</span><span data-on=""><Env />.env</span><span><File />File</span></div>
+      <div className="pic-env">{SHOWN.map((name) => <p key={name}><b>{name}</b>=<i>{"•".repeat(name.length + 4)}</i></p>)}</div>
+      <div className="pic-row"><span className="pic-person">ben@example.com</span><span>Once, for 24 hours</span></div>
+    </div>
+    <div className="pic-link"><Mark size={30} busy /><code>share.envisecrets.com/s/q3J9xVb</code><b>Copied</b></div>
+    <div className="pic pic-ben">
+      <small>Ben</small>
+      <p>Your code</p>
+      <div className="pic-code">{[..."418205"].map((digit, i) => <b key={i}>{digit}</b>)}</div>
+      <span className="pic-reveal">Reveal</span>
+    </div>
+  </div>
+);
 
 function Home({ person, onSignedOut }: { person: Me; onSignedOut: () => void }) {
   const [place, setPlace] = useState(here);
