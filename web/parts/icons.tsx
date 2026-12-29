@@ -16,6 +16,7 @@ export const Plus = icon(<path d="M12 5v14M5 12h14" />);
 export const Close = icon(<path d="m7 7 10 10M17 7 7 17" />);
 export const Download = icon(<path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 20h14" />);
 export const Person = icon(<><circle cx="12" cy="8" r="3.8" /><path d="M4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5" /></>);
+export const Search = icon(<><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></>);
 export const Lock = icon(<><rect x="5" y="11" width="14" height="9" rx="3" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>);
 
 /** The dots line up as an arrow and the bar carries them on. While something is on its way, they move. */

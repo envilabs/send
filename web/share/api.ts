@@ -1,6 +1,7 @@
 // Talks to the server for one link. The secret from the link is only used here, in the browser, to open the box.
-import { type Content, fromBase64url, openContent, openKey, openMeta, readSecret } from "../../shared/crypto.ts";
+import { type Content, fromBase64url, openContent, openKey, openMeta, readSecret, toBase64url } from "../../shared/crypto.ts";
 import type { Kind, Mode } from "../../shared/limits.ts";
+import { lockForVault, type VaultItem } from "../../shared/handover.ts";
 import { Say } from "../parts/parts";
 
 /** The link itself is no good, so there is nothing to try again. */
@@ -48,9 +49,10 @@ export const askCode = (email: string) => ask<{ challenge: string }>("POST", "/c
 export const checkCode = async (challenge: string, code: string) => { await ask("POST", "/verify", { challenge, code }); remember("verified", "yes"); };
 export const report = (reason: string) => ask("POST", "/report", { reason });
 
-type Box = { sendId: string; kind: Kind; size: number; wrappedKey: string; meta: string };
+type Box = { sendId: string; kind: Kind; size: number; wrappedKey: string; meta: string; vault: string; ticket: string };
+let opened: Box | undefined;
 export async function reveal(onPart: (part: number) => void): Promise<Content> {
-  const box = await ask<Box>("POST", "/reveal", {});
+  const box = (opened = await ask<Box>("POST", "/reveal", {}));
   const reply = await fetch(`/api/s/${linkId}/payload`);
   if (!reply.ok || !reply.body) throw reply.status === 404 ? new Over() : new Error("payload");
   const all = new Uint8Array(box.size);
@@ -69,4 +71,11 @@ export async function reveal(onPart: (part: number) => void): Promise<Content> {
   } catch {
     throw new Damaged();
   }
+}
+
+/** Leaves a locked copy for the person's Vault, and gives the address that picks it up. */
+export async function handOver(item: VaultItem): Promise<string> {
+  const { id, box, fragment } = await lockForVault(item);
+  await ask("POST", "/handover", { id, box: toBase64url(box), ticket: opened!.ticket });
+  return `${opened!.vault}/${fragment}`;
 }

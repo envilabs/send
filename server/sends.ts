@@ -193,6 +193,7 @@ export async function cleanUp(db: Db, boxes: Boxes): Promise<{ boxes: number; re
   }
   await db.exec(`DELETE FROM grants WHERE expires_at < now()`);
   await db.exec(`DELETE FROM views WHERE expires_at < now()`);
+  await db.exec(`DELETE FROM handovers WHERE expires_at < now()`);
   const records = await db.exec(`DELETE FROM sends WHERE purged_at IS NOT NULL AND expires_at < now() - interval '30 days'`);
   return { boxes: cleaned, records };
 }
@@ -201,6 +202,6 @@ export async function cleanUp(db: Db, boxes: Boxes): Promise<{ boxes: number; re
 export async function nextCleanUp(db: Db): Promise<Date | null> {
   const { at } = (await db.one<{ at: Date | null }>(
     `SELECT least(min(CASE WHEN purged_at IS NOT NULL THEN expires_at + interval '30 days' WHEN finished_at IS NULL THEN created_at + interval '1 hour' ELSE expires_at END),
-                  (SELECT min(expires_at) FROM views)) AS at FROM sends`))!;
+                  (SELECT min(expires_at) FROM views), (SELECT min(expires_at) FROM handovers)) AS at FROM sends`))!;
   return at;
 }

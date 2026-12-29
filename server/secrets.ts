@@ -21,6 +21,13 @@ async function keyed(secret: string, message: string) {
 export const codeHash = (secret: string, challenge: string, code: string) => keyed(secret, `code|${challenge}|${code}`);
 export const emailTag = (secret: string, sendId: string, email: string) => keyed(secret, `email|${sendId}|${email}`);
 
+/** Shows that someone has opened this link, without keeping a list. Good until `until`, in seconds since 1970. */
+export const saveTicket = async (secret: string, link: string, until: number) => `${until}.${(await keyed(secret, `save|${link}|${until}`)).toString("base64url")}`;
+export async function goodTicket(secret: string, link: string, ticket: unknown): Promise<boolean> {
+  const until = typeof ticket === "string" ? /^(\d{10})\./.exec(ticket)?.[1] : undefined;
+  return until !== undefined && Number(until) > Date.now() / 1000 && same(Buffer.from(ticket as string), Buffer.from(await saveTicket(secret, link, Number(until))));
+}
+
 /** Takes the same time wherever the first difference is. */
 export function same(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;

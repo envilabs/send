@@ -29,7 +29,7 @@ const inbox = () => `ben${test.info().workerIndex}x${Date.now()}${count++}@birch
 async function makeLink(page: Page) {
   await page.getByRole("button", { name: "Lock it and make a link" }).click();
   await expect(page.getByRole("heading", { name: "Your link is ready" })).toBeVisible({ timeout: 25_000 });
-  const link = await page.getByLabel("Link").inputValue();
+  const link = await page.getByLabel("Link", { exact: true }).inputValue();
   expect(link).toMatch(/^http:\/\/share\.localhost:8906\/s\/[\w-]{22}#[\w-]{43}$/);
   return link;
 }
@@ -75,8 +75,8 @@ test("text, from one person to another", async ({ browser }) => {
   expect((await ada.context().cookies(SHARE)).map((c) => c.name)).toEqual([]);
 
   await ada.getByRole("button", { name: "See details" }).click();
-  await expect(ada.getByText("Opened", { exact: true }).first()).toBeVisible();
-  await expect(ada.getByLabel("Link")).toHaveValue(link);
+  await expect(ada.locator(".facts").getByText("Opened", { exact: true }).last()).toBeVisible();
+  await expect(ada.getByLabel("Link", { exact: true })).toHaveValue(link);
   await expect(ada.getByRole("button", { name: "Replace link" })).toBeDisabled();
   // Once each: another visit ends here.
   const again = await visitor(browser);
@@ -85,7 +85,7 @@ test("text, from one person to another", async ({ browser }) => {
 
 test("a login keeps its password covered", async ({ browser }) => {
   const [ada, ben, email] = [await signedIn(browser), await visitor(browser), inbox()];
-  await ada.getByRole("button", { name: "Login" }).click();
+  await ada.locator(".kinds").getByRole("button", { name: "Login", exact: true }).click();
   await expect(ada.getByRole("radio", { name: /Anyone with the link/ })).toBeDisabled();
   await ada.getByLabel("Website").fill("https://birch.example/login");
   await ada.getByLabel("Username").fill("ben");
@@ -102,7 +102,7 @@ test("a login keeps its password covered", async ({ browser }) => {
 
 test("an .env file, chosen from disk", async ({ browser }) => {
   const [ada, ben, email] = [await signedIn(browser), await visitor(browser), inbox()];
-  await ada.getByRole("button", { name: ".env" }).click();
+  await ada.locator(".kinds").getByRole("button", { name: ".env", exact: true }).click();
   await ada.locator('input[type="file"]').setInputFiles({ name: ".env", mimeType: "", buffer: Buffer.from('A_KEY="one"\n# note\nB_KEY=two\n') });
   await expect(ada.getByRole("textbox", { name: ".env file" })).toHaveValue(/A_KEY/);
   await ada.getByRole("textbox", { name: "Their email" }).fill(email);
@@ -119,7 +119,7 @@ test("a 25 MB file for anyone with the link", async ({ browser }, info) => {
   const [ada, ben] = [await signedIn(browser), await visitor(browser)];
   const file = Buffer.alloc(25 * 1024 * 1024, "maple");
   writeFileSync(info.outputPath("big plan.bin"), file);
-  await ada.getByRole("button", { name: "File" }).click();
+  await ada.locator(".kinds").getByRole("button", { name: "File", exact: true }).click();
   await ada.locator('input[type="file"]').setInputFiles(info.outputPath("big plan.bin"));
   await ada.getByRole("radio", { name: /Anyone with the link/ }).check();
   await expect(ada.getByText("Don't use it for passwords.")).toBeVisible();
@@ -142,8 +142,8 @@ test("replace, unlock, cancel and delete", async ({ browser }) => {
   await ada.getByRole("button", { name: "See details" }).click();
   await ada.getByRole("button", { name: "Replace link" }).click();
   await ada.getByRole("button", { name: "Replace link" }).click();
-  await expect(ada.getByLabel("Link")).not.toHaveValue(link);
-  const next = await ada.getByLabel("Link").inputValue();
+  await expect(ada.getByLabel("Link", { exact: true })).not.toHaveValue(link);
+  const next = await ada.getByLabel("Link", { exact: true }).inputValue();
   await ben.goto(link);
   await expect(ben.getByRole("heading", { name: "This link isn't available" })).toBeVisible();
   await verify(ben, next, email);
@@ -164,6 +164,56 @@ test("replace, unlock, cancel and delete", async ({ browser }) => {
   await ada.getByRole("button", { name: "Delete" }).click();
   await ada.getByRole("button", { name: "Delete" }).click();
   await expect(ada.getByRole("heading", { name: "What do you want to send?" })).toBeVisible();
+});
+
+test("what was sent can be saved to Vault", async ({ browser }) => {
+  const [ada, ben, email] = [await signedIn(browser), await visitor(browser), inbox()];
+  await ada.locator(".kinds").getByRole("button", { name: "Login" }).click();
+  await ada.getByLabel("Website").fill("https://birch.example/login");
+  await ada.getByLabel("Username").fill("ben");
+  await ada.getByLabel("Password").fill("quiet river 9");
+  await ada.getByRole("textbox", { name: "Their email" }).fill(email);
+  await verify(ben, await makeLink(ada), email);
+  await ben.getByRole("button", { name: "Reveal" }).click();
+  await ben.context().route("http://vault.localhost:8892/**", (r) => r.fulfill({ contentType: "text/html", body: "<title>Vault</title>" }));
+  const [vault] = await Promise.all([ben.waitForEvent("popup"), ben.getByRole("button", { name: "Save to Vault" }).click()]);
+  await vault.waitForURL(/vault\.localhost/);
+  const [, id, key] = /^http:\/\/vault\.localhost:8892\/#save=([\w-]{22})\.([\w-]{43})$/.exec(vault.url())!;
+  expect(await vault.evaluate(() => window.opener)).toBeNull();
+  // Vault's server collects it once, and only the key in the address opens it.
+  const collect = () => ben.request.post(`${SHARE}/api/handovers/${id}`);
+  const box = Buffer.from((await (await collect()).json()).box, "base64url");
+  const opener = await crypto.subtle.importKey("raw", Buffer.from(key!, "base64url"), "AES-GCM", false, ["decrypt"]);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: box.subarray(0, 12), additionalData: new TextEncoder().encode(`envi-send|handover|v1|${id}`) }, opener, box.subarray(12));
+  expect(JSON.parse(new TextDecoder().decode(plain))).toMatchObject({ type: "login", name: "birch.example", username: "ben", password: "quiet river 9" });
+  expect((await collect()).status()).toBe(404);
+});
+
+test("on a desk: a dropped file, the keyboard, and the table beside one send", async ({ browser }) => {
+  const ada = await signedIn(browser);
+  await ada.setViewportSize({ width: 1280, height: 800 });
+  const drop = (name: string, text: string) => ada.evaluate(([n, t]) => { const data = new DataTransfer(); data.items.add(new File([t!], n!)); window.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true })); }, [name, text]);
+  await drop(".env.local", "A=1\nB=2\n");
+  await expect(ada.getByText("2 values")).toBeVisible();
+  await drop("plan.txt", "maple");
+  await expect(ada.getByText("plan.txt")).toBeVisible();
+  await ada.getByRole("radio", { name: /Anyone with the link/ }).check();
+  await ada.getByLabel("Name (optional)").fill("The plan");
+  await ada.keyboard.press("ControlOrMeta+Enter");
+  await expect(ada.getByRole("heading", { name: "Your link is ready" })).toBeVisible();
+  await expect(ada.getByText("Anyone with the link", { exact: true })).toBeVisible();
+  await ada.getByRole("button", { name: "Sent", exact: true }).click();
+  await ada.getByLabel("Search").fill("nothing like it");
+  await expect(ada.getByText("Nothing found")).toBeVisible();
+  await ada.getByLabel("Search").fill("plan");
+  await ada.getByRole("button", { name: /The plan/ }).first().click();
+  // Both are there at once, and the table uses the room it has.
+  await expect(ada.getByRole("heading", { name: "The plan" })).toBeVisible();
+  await expect(ada.getByLabel("Search")).toBeVisible();
+  const [row, side] = [await ada.locator(".list li").first().boundingBox(), await ada.locator(".side").boundingBox()];
+  expect(row!.width).toBeGreaterThan(side!.width - 40);
+  await ada.getByRole("button", { name: "Ended" }).click();
+  await expect(ada.getByText("Nothing found")).toBeVisible();
 });
 
 test("wrong turns are explained", async ({ browser }) => {

@@ -11,6 +11,8 @@ import { connect, type Db } from "../../server/db.ts";
 import { cleanUp } from "../../server/sends.ts";
 import shareServer, { type ShareEnv } from "../../server/share.ts";
 import { type Content, fromBase64url, lock, newLink, newSendId, openContent, openKey, openMeta, toBase64url } from "../../shared/crypto.ts";
+import { decrypt } from "@envilabs/crypto";
+import { lockForVault, vaultItem } from "../../shared/handover.ts";
 import { MOST_FILE, SENDS_A_DAY } from "../../shared/limits.ts";
 
 const SEND = "https://send.example", SHARE = "https://share.example", AUTH = "https://auth.example";
@@ -46,7 +48,7 @@ beforeAll(async () => {
   db = await connect(postgres.address);
   const assets = { fetch: async (r: Request) => new Response(new URL(r.url).pathname) } as unknown as Fetcher;
   env = {
-    ASSETS: assets, BOXES: bucket, LIMIT: { limit: async () => ({ success: true }) } as RateLimit, DATABASE_URL: postgres.address, CODE_SECRET: "c".repeat(43),
+    ASSETS: assets, BOXES: bucket, LIMIT: { limit: async () => ({ success: true }) } as RateLimit, DATABASE_URL: postgres.address, CODE_SECRET: "c".repeat(43), VAULT_ORIGIN: "https://vault.example",
     CLEANER: { idFromName: () => "one", get: () => ({ fetch: (to: string) => new Cleaner({ storage }, env).fetch(new Request(to)) }) } as unknown as DurableObjectNamespace,
     AUTH_URL: AUTH, AUTH_API_URL: AUTH, SEND_ORIGIN: SEND, SHARE_ORIGIN: SHARE, MAIL_FROM: "Envi <send@example>", RESEND_API_KEY: "test", REPORTS_TO: "abuse@example.com",
   };
@@ -456,6 +458,51 @@ test("the clean-up wakes itself when something is due", async () => {
   await db.exec(`DELETE FROM sends`);
   await cleaner.alarm();
   expect(alarm).toBeNull();
+});
+
+test("saving to Vault: a locked copy, once, for someone who opened it", async () => {
+  const content: Content = { kind: "login", login: { website: "https://birch.example/login", username: "ben", password: "quiet river 9", notes: "" } };
+  const { link } = await sent({ content });
+  const page = await verified(link.id);
+  const { ticket, vault } = (await page("POST", `${link.id}/reveal`, {})).body;
+  expect(vault).toBe("https://vault.example");
+  const item = vaultItem(content)!;
+  expect(item).toEqual({ type: "login", name: "birch.example", sites: ["https://birch.example/login"], username: "ben", password: "quiet river 9", notes: "" });
+  const locked = await lockForVault(item);
+  const box = toBase64url(locked.box);
+  const collect = (id: string) => call(shareServer, new Request(`${SHARE}/api/handovers/${id}`, { method: "POST" }));
+
+  // Not without having opened it, not with another link's ticket, and not a changed or old one.
+  const other = await sent();
+  const old = `1700000000.${ticket.split(".")[1]}`;
+  for (const [at, bad] of [[link.id, undefined], [link.id, "x"], [link.id, old], [link.id, `${ticket}A`], [other.link.id, ticket]]) expect((await browser()("POST", `${at}/handover`, { id: locked.id, box, ticket: bad })).status).toBe(403);
+  for (const bad of [{ id: "x", box }, { id: locked.id, box: "" }, { id: locked.id, box: "A".repeat(40_000) }]) expect((await page("POST", `${link.id}/handover`, { ...bad, ticket })).status).toBe(400);
+
+  expect((await page("POST", `${link.id}/handover`, { id: locked.id, box, ticket })).status).toBe(201);
+  const got = await Promise.all([collect(locked.id), collect(locked.id), collect(locked.id)]);
+  expect(got.map((r) => r.status).sort()).toEqual([200, 404, 404]);
+  const [id, key] = locked.fragment.replace("#save=", "").split(".") as [string, string];
+  const plain = await decrypt(fromBase64url(key), fromBase64url(got.find((r) => r.status === 200)!.body.box), `envi-send|handover|v1|${id}`);
+  expect(JSON.parse(new TextDecoder().decode(plain))).toEqual(item);
+  expect(seen.join("\n")).not.toContain(key);
+  expect(seen.join("\n")).not.toContain("quiet river");
+
+  // It doesn't wait for ever, and one link can't fill the database.
+  const many = await Promise.all(Array.from({ length: 5 }, () => lockForVault(item)));
+  for (const one of many) expect((await page("POST", `${link.id}/handover`, { id: one.id, box: toBase64url(one.box), ticket })).status).toBe(201);
+  const sixth = await lockForVault(item);
+  expect((await page("POST", `${link.id}/handover`, { id: sixth.id, box: toBase64url(sixth.box), ticket })).status).toBe(429);
+  await db.exec(`UPDATE handovers SET expires_at = now() - interval '1 second'`);
+  expect((await collect(many[0]!.id)).status).toBe(404);
+  await cleanUp(db, bucket);
+  expect((await db.one(`SELECT count(*)::int AS n FROM handovers`))!.n).toBe(0);
+});
+
+test("only what Vault can keep gets the button", () => {
+  expect(vaultItem({ kind: "file", bytes: new Uint8Array(1), name: "a", type: "" })).toBeNull();
+  expect(vaultItem({ kind: "env", text: "A=1\n".repeat(10_000) })).toBeNull();
+  // The first line of a text may be the secret, so it never becomes the name.
+  expect(vaultItem({ kind: "text", text: "hunter2" })).toEqual({ type: "note", name: "From Envi Send", notes: "hunter2" });
 });
 
 test("a report is saved for Envi and never told to the sender", async () => {

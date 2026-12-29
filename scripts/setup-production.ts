@@ -15,7 +15,7 @@ const { rowCount } = await db.query(`SELECT 1 FROM pg_roles WHERE rolname = 'sen
 await db.query(`${rowCount ? "ALTER" : "CREATE"} ROLE send_app LOGIN PASSWORD '${password}'`);
 await db.query(`ALTER ROLE send_app SET statement_timeout = '20s'`);
 await db.query(`GRANT USAGE ON SCHEMA public TO send_app`);
-await db.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON senders, sends, links, recipients, challenges, grants, views, events, reports TO send_app`);
+await db.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON senders, sends, links, recipients, challenges, grants, views, events, reports, handovers TO send_app`);
 await db.end();
 
 const address = new URL(owner);

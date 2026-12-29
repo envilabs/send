@@ -1,12 +1,13 @@
 .share { display: grid; grid-template-rows: auto 1fr auto; gap: 32px; width: 100%; max-width: 560px; min-height: 100dvh; margin: 0 auto; padding: 22px 20px 26px; }
 .share main { display: grid; align-content: center; min-width: 0; padding-bottom: 5vh; animation: arrive 0.3s var(--out); }
 .waiting { display: grid; justify-content: center; }
-.step { display: grid; gap: 18px; min-width: 0; }
+.step, .step form, .say, .do, .content, .thing { display: grid; gap: 18px; min-width: 0; }
 .share h1 { font-size: clamp(32px, 9vw, 42px); line-height: 1.04; letter-spacing: -0.045em; }
 .share .note { font-size: 16px; text-wrap: pretty; overflow-wrap: anywhere; }
 .share .note b { color: var(--text); }
-.step > .button:not(.big) { justify-self: start; }
-.big-mark { padding-bottom: 8px; }
+.alone .button { justify-self: start; }
+.content .button { height: 48px; padding: 0 20px; border-radius: 15px; }
+.step form { gap: 16px; }
 .digits { height: 64px !important; font: 600 30px/1 var(--mono) !important; letter-spacing: 0.28em; text-align: center; text-indent: 0.28em; }
 .digits::placeholder { color: var(--line); }
 .shown { margin: 0; padding: 18px 20px; border-radius: 22px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); animation: arrive 0.4s var(--out) 0.05s backwards; }
@@ -17,7 +18,47 @@ pre.shown { max-height: 52vh; overflow: auto; font: 16px/1.55 "Inter Variable", 
 .a-file span { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .a-file small { font-size: 14px; color: var(--quiet); }
 .with-icon { display: flex; align-items: center; gap: 9px; }
-.with-icon svg { width: 21px; height: 21px; }
+.with-icon svg { width: 21px; height: 21px; flex: none; overflow: visible; }
 .share footer { display: grid; gap: 10px; justify-items: start; padding-top: 18px; border-top: 1px solid var(--line); color: var(--quiet); font-size: 14px; }
 .share footer form { display: grid; gap: 14px; width: 100%; padding-top: 6px; color: var(--text); }
 .share footer textarea { min-height: 90px; }
+@media (max-width: 899px) { .step:has(form) .big-mark { display: none; } }
+
+/* ---------- A desk ---------- */
+@media (min-width: 900px) {
+  .share { max-width: none; gap: 0; padding: 0; }
+  .share > header { padding: 26px 40px; }
+  .share main { justify-items: center; padding: 0 40px 4vh; }
+  .step:not(.alone) { grid-template-columns: minmax(0, 1fr) 420px; align-items: center; gap: 96px; width: 100%; max-width: 1040px; }
+  .say { gap: 22px; }
+  .say h1 { font-size: clamp(48px, 5vw, 68px); letter-spacing: -0.055em; }
+  .say .note { max-width: 32em; font-size: 18px; }
+  .big-mark .mark { width: 108px; height: auto; margin-bottom: 6px; }
+  .do { padding: 30px; border-radius: 28px; background: var(--raised); box-shadow: 0 0 0 1px var(--line), 0 24px 70px rgb(0 0 0 / 0.07); }
+  .do input:not([type="file"], [type="radio"]) { background-color: var(--bg); }
+  .do:not(:has(form)) { align-content: center; min-height: 190px; }
+  .alone { justify-items: center; max-width: 560px; text-align: center; }
+  .alone h1 { font-size: 52px; }
+  .alone .button { justify-self: center; }
+  /* What was sent gets the width, with the actions beside its title. */
+  .content { grid-template: "title actions" auto "thing thing" auto "note note" auto / minmax(0, 1fr) auto; align-items: center; gap: 24px 20px; width: 100%; max-width: 900px; }
+  .content h1 { grid-area: title; font-size: 44px; }
+  .content > .buttons { grid-area: actions; flex-direction: row-reverse; }
+  .content .button { height: 44px; border-radius: 13px; }
+  .thing { grid-area: thing; }
+  .content > .note { grid-area: note; font-size: 15px; }
+  pre.shown { min-height: 200px; padding: 26px 28px; font-size: 17px; }
+  .a-file { padding: 34px 32px; gap: 22px; }
+  .a-file svg { width: 48px; height: 48px; }
+  .a-file b { font-size: 22px; letter-spacing: -0.025em; }
+  .values.shown { padding: 8px 14px 8px 28px; }
+  .values > div { grid-template-columns: 190px minmax(0, 1fr) auto auto; min-height: 60px; gap: 0 14px; }
+  .values.keys > div { grid-template-columns: minmax(180px, 0.8fr) minmax(0, 1fr) auto auto; min-height: 48px; padding: 4px 0; }
+  .values.keys dt { color: var(--text); font: 550 14px var(--mono); }
+  .values dt { font-size: 15px; }
+  .values :is(.covered, .open-value) { grid-column: 2; font-size: 16px; }
+  .values .icon { grid-row: 1; grid-column: 3; }
+  .values .icon:last-child { grid-column: 4; }
+  .share footer { display: flex; align-items: center; justify-content: space-between; gap: 40px; padding: 18px 40px; }
+  .share footer form { max-width: 520px; padding: 0 0 6px; }
+}

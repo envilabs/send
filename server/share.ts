@@ -1,18 +1,21 @@
 // The server for share.envisecrets.com. It checks who may open a send, and hands over the locked box. It knows nothing
 // about Envi accounts, and can't open anything: the part of the link after the # never gets here.
-import { isEmail, tidyEmail } from "../shared/limits.ts";
+import { MOST_HANDOVER } from "../shared/handover.ts";
+import { BOX, isEmail, tidyEmail } from "../shared/limits.ts";
 import { cleanWithin } from "./cleaner.ts";
 import type { Db } from "./db.ts";
 import { answer, body, isId, isLinkId, json, type Later, notFound, Problem, withDb, wrong } from "./http.ts";
 import { codeEmail, lockedEmail, type MailEnv, openedEmail, reportEmail, send } from "./mail.ts";
-import { codeHash, emailTag, hashToken, newCode, randomToken, same } from "./secrets.ts";
+import { codeHash, emailTag, goodTicket, hashToken, newCode, randomToken, same, saveTicket } from "./secrets.ts";
 
-export type ShareEnv = MailEnv & { ASSETS: Fetcher; BOXES: R2Bucket; LIMIT: RateLimit; CLEANER: DurableObjectNamespace; DATABASE_URL: string; CODE_SECRET: string };
+export type ShareEnv = MailEnv & { ASSETS: Fetcher; BOXES: R2Bucket; LIMIT: RateLimit; CLEANER: DurableObjectNamespace; DATABASE_URL: string; CODE_SECRET: string; VAULT_ORIGIN: string };
 
 const TEN_MINUTES = 600; // for a code, a verified email, and an open
 const TRIES = 5; // for one code
 const WRONG_CODES = 10; // in total, before an email is locked
 const CODES_AN_HOUR = 5;
+const HANDOVER_LIFE = 30; // minutes, because someone may have to make a Vault first
+const HANDOVERS = 5; // waiting at once, for one link
 
 /** Every request checks all of this again, whatever the clean-up has or hasn't done. */
 const LIVE = `l.revoked_at IS NULL AND s.finished_at IS NOT NULL AND s.cancelled_at IS NULL AND s.turned_off_at IS NULL
@@ -168,7 +171,9 @@ async function reveal(env: ShareEnv, db: Db, later: Later, link: string, request
   const box = await db.one<{ kind: string; size: string; wrapped_key: Buffer; meta: Buffer }>(
     `SELECT s.kind, s.size_bytes AS size, l.wrapped_key, s.meta FROM ${FROM} WHERE l.id = $1 AND ${LIVE}`, [link]);
   if (!box) throw unavailable();
-  return json({ sendId, kind: box.kind, size: Number(box.size), wrappedKey: box.wrapped_key.toString("base64url"), meta: box.meta.toString("base64url") }, 200, headers);
+  return json({ sendId, kind: box.kind, size: Number(box.size), wrappedKey: box.wrapped_key.toString("base64url"), meta: box.meta.toString("base64url"),
+    // Someone may read for a while before they decide to keep it.
+    vault: env.VAULT_ORIGIN, ticket: await saveTicket(env.CODE_SECRET, link, Math.floor(Date.now() / 1000) + 12 * 3600) }, 200, headers);
 }
 
 async function payload(env: ShareEnv, db: Db, link: string, request: Request) {
@@ -179,6 +184,31 @@ async function payload(env: ShareEnv, db: Db, link: string, request: Request) {
   return new Response(box.body, {
     headers: { "Content-Type": "application/octet-stream", "Content-Length": String(box.size), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Disposition": "attachment" },
   });
+}
+
+// --- saving to Vault ---------------------------------------------------------------
+
+/** Keeps a locked copy for a moment, for the Vault of someone who has opened this link. */
+async function handOver(env: ShareEnv, db: Db, later: Later, link: string, request: Request) {
+  const given = await body(request);
+  if (!(await goodTicket(env.CODE_SECRET, link, given.ticket))) throw new Problem(403, "forbidden");
+  if (!isLinkId(given.id) || typeof given.box !== "string" || !/^[\w-]+$/.test(given.box)) throw wrong();
+  const box = Buffer.from(given.box, "base64url");
+  if (box.length <= BOX || box.length > MOST_HANDOVER + BOX) throw wrong();
+  const saved = await db.exec(
+    `INSERT INTO handovers (id, link_id, box, expires_at) SELECT $1, l.id, $3, now() + $4 * interval '1 minute' FROM links l
+      WHERE l.id = $2 AND (SELECT count(*) FROM handovers h WHERE h.link_id = l.id AND h.expires_at > now()) < $5 ON CONFLICT DO NOTHING`,
+    [given.id, link, box, HANDOVER_LIFE, HANDOVERS]);
+  if (!saved) throw new Problem(429, "slow_down");
+  later(() => cleanWithin(env.CLEANER, HANDOVER_LIFE + 1));
+  return json({}, 201);
+}
+
+/** Vault's server asks for it. The id is 128 random bits, and the answer is locked, so it needs no other proof. */
+async function collect(db: Db, id: string) {
+  const found = await db.one<{ box: Buffer; good: boolean }>(`DELETE FROM handovers WHERE id = $1 RETURNING box, expires_at > now() AS good`, [id]);
+  if (!found?.good) throw new Problem(404, "gone");
+  return json({ box: found.box.toString("base64url") });
 }
 
 async function report(env: ShareEnv, db: Db, later: Later, link: string, request: Request) {
@@ -198,6 +228,9 @@ async function route(env: ShareEnv, ctx: Pick<ExecutionContext, "waitUntil">, re
   const page = /^\/s\/([\w-]+)$/.exec(url.pathname);
   if (page && (request.method === "GET" || request.method === "HEAD")) return env.ASSETS.fetch(new Request(new URL("/link", url), { headers: { Accept: "text/html" } }));
 
+  const handover = /^\/api\/handovers\/([\w-]{22})$/.exec(url.pathname)?.[1];
+  if (handover && request.method === "POST") return withDb(env.DATABASE_URL, ctx, (db) => collect(db, handover));
+
   const [, link, action = ""] = /^\/api\/s\/([^/]+)(?:\/(\w+))?$/.exec(url.pathname) ?? [];
   if (!link) throw notFound();
   if (request.method === "POST") {
@@ -214,6 +247,7 @@ async function route(env: ShareEnv, ctx: Pick<ExecutionContext, "waitUntil">, re
       case "POST verify": return checkCode(env, db, later, link, request);
       case "POST reveal": return reveal(env, db, later, link, request);
       case "GET payload": return payload(env, db, link, request);
+      case "POST handover": return handOver(env, db, later, link, request);
       case "POST report": return report(env, db, later, link, request);
     }
     throw notFound();

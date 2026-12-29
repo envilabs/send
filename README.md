@@ -13,6 +13,8 @@ It is a **beta** at [send.envisecrets.com](https://send.envisecrets.com), and it
 - In private mode, the recipient also shows that they can read a listed inbox. An email that isn't listed gets exactly
   the same answers.
 - One open means one open, even when twenty people press the button together. Looking at the link counts nothing.
+- **Save to Vault** hands a login or a note to the recipient's own Envi Vault. It is locked again with a new key first, waits on our
+  server for at most half an hour, and is given out once.
 - Logins and `.env` files can't be sent to "anyone with the link".
 
 **What it can't do.** It can't take back what someone has seen, and it can't check a locked file for viruses. We do see

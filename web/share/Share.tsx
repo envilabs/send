@@ -5,7 +5,8 @@ import type { Content } from "../../shared/crypto.ts";
 import { isEmail, tidyEmail } from "../../shared/limits.ts";
 import { Download, File, Logo, Mark } from "../parts/icons";
 import { CopyButton, CopyIcon, Covered, Field, Problem, save, useWork } from "../parts/parts";
-import { askCode, checkCode, Damaged, look, NotVerified, Over, report, reveal, secret, wasVerified } from "./api";
+import { vaultItem } from "../../shared/handover.ts";
+import { askCode, checkCode, Damaged, handOver, look, NotVerified, Over, report, reveal, secret, wasVerified } from "./api";
 
 type Step =
   | { at: "looking" } | { at: "incomplete" } | { at: "over" } | { at: "damaged" } | { at: "offline" }
@@ -54,13 +55,10 @@ export function Share() {
             onAgain={() => attempt(async () => go({ at: "code", email: step.email, challenge: await askCode(step.email) }))} />
         )}
         {step.at === "reveal" && (
-          <div className="step">
-            <div className="big-mark"><Mark size={92} busy={busy} /></div>
-            <h1>{busy ? "Opening it" : "Someone sent you something"}</h1>
-            <p className="note">It opens here, in your browser. {step.verified ? "The sender will see that you opened it, and you may only be able to do this once." : "The sender will see that it was opened."}</p>
+          <Step title={busy ? "Opening it" : "It's ready for you"} busy={busy} about={<>It opens here, in your browser. {step.verified ? "The sender will see that you opened it, and you may only be able to do this once." : "The sender will see that it was opened."}</>}>
             <Problem>{problem}</Problem>
             <button className="button big accent" disabled={busy} onClick={open}>{busy ? (part > 0 && part < 1 ? `Downloading, ${Math.round(part * 100)}%` : "Opening") : "Reveal"}</button>
-          </div>
+          </Step>
         )}
         {step.at === "open" && <Opened content={step.content} />}
       </main>
@@ -72,18 +70,23 @@ export function Share() {
   );
 }
 
-const Told = ({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) => <div className="step"><h1>{title}</h1><p className="note">{children}</p>{action}</div>;
+const Told = ({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) => <div className="step alone"><h1>{title}</h1><p className="note">{children}</p>{action}</div>;
+
+/** What is going on, and what to do about it: under each other on a phone, side by side on a desk. */
+const Step = ({ title, about, children, busy }: { title: string; about: ReactNode; children: ReactNode; busy?: boolean }) => (
+  <div className="step"><div className="say"><div className="big-mark"><Mark size={92} busy={busy} /></div><h1>{title}</h1><p className="note">{about}</p></div><div className="do">{children}</div></div>
+);
 
 function Email({ busy, problem, onEmail, onProblem }: { busy: boolean; problem: string; onEmail: (email: string) => void; onProblem: (p: string) => void }) {
   const [email, setEmail] = useState("");
   return (
-    <form className="step" noValidate onSubmit={(e) => { e.preventDefault(); isEmail(tidyEmail(email)) ? onEmail(tidyEmail(email)) : onProblem("That isn't an email address."); }}>
-      <h1>Someone sent you something</h1>
-      <p className="note">Type the email address they sent it to. You'll get a code to show that it's yours.</p>
-      <Field label="Your email">{(id) => <input id={id} type="email" name="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoCapitalize="none" spellCheck={false} autoFocus />}</Field>
-      <Problem>{problem}</Problem>
-      <button className="button big accent" disabled={busy}>{busy ? "Asking for a code" : "Email me a code"}</button>
-    </form>
+    <Step title="Someone sent you something" about="Type the email address they sent it to. You'll get a code to show that it's yours.">
+      <form noValidate onSubmit={(e) => { e.preventDefault(); isEmail(tidyEmail(email)) ? onEmail(tidyEmail(email)) : onProblem("That isn't an email address."); }}>
+        <Field label="Your email">{(id) => <input id={id} type="email" name="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoCapitalize="none" spellCheck={false} autoFocus />}</Field>
+        <Problem>{problem}</Problem>
+        <button className="button big accent" disabled={busy}>{busy ? "Asking for a code" : "Email me a code"}</button>
+      </form>
+    </Step>
   );
 }
 
@@ -103,59 +106,88 @@ function Code({ email, busy, problem, onCode, onAgain, onBack }: { email: string
     if (digits.length === 6 && digits !== code) onCode(digits);
   };
   return (
-    <form className="step" onSubmit={(e) => { e.preventDefault(); if (code.length === 6) onCode(code); }}>
-      <h1>Check your email</h1>
-      <p className="note">If this was sent to <b>{email}</b>, a code is on its way there. It works for 10 minutes.</p>
-      <Field label="Code">{(id) => <input ref={field} id={id} className="digits" value={code} onChange={(e) => type(e.target.value)} readOnly={busy} inputMode="numeric" autoComplete="one-time-code" placeholder="000000" autoFocus />}</Field>
-      <Problem>{problem}</Problem>
-      <button className="button big accent" disabled={busy || code.length < 6}>{busy ? "Checking" : "Continue"}</button>
-      <div className="buttons">
-        <button type="button" className="button" disabled={busy || wait > 0} onClick={onAgain}>{wait ? `New code in ${wait}` : "Get a new code"}</button>
-        <button type="button" className="button" disabled={busy} onClick={onBack}>Use another email</button>
-      </div>
-    </form>
+    <Step title="Check your email" about={<>If this was sent to <b>{email}</b>, a code is on its way there. It works for 10 minutes.</>}>
+      <form onSubmit={(e) => { e.preventDefault(); if (code.length === 6) onCode(code); }}>
+        <Field label="Code">{(id) => <input ref={field} id={id} className="digits" value={code} onChange={(e) => type(e.target.value)} readOnly={busy} inputMode="numeric" autoComplete="one-time-code" placeholder="000000" autoFocus />}</Field>
+        <Problem>{problem}</Problem>
+        <button className="button big accent" disabled={busy || code.length < 6}>{busy ? "Checking" : "Continue"}</button>
+        <div className="buttons">
+          <button type="button" className="button" disabled={busy || wait > 0} onClick={onAgain}>{wait ? `New code in ${wait}` : "Get a new code"}</button>
+          <button type="button" className="button" disabled={busy} onClick={onBack}>Use another email</button>
+        </div>
+      </form>
+    </Step>
   );
 }
 
+/** The thing itself, with everything someone can do with it in one row. */
+const Thing = ({ title, actions, children }: { title: string; actions: ReactNode; children: ReactNode }) => (
+  <div className="content"><h1>{title}</h1><div className="thing">{children}</div><div className="buttons">{actions}</div><p className="note">Save what you need before you close this page. The link may not open again.</p></div>
+);
+
 function Opened({ content }: { content: Content }) {
   if (content.kind === "text") return (
-    <div className="step wide"><h1>Here it is</h1><pre className="shown">{content.text}</pre><Keep /><CopyButton text={content.text} label="Copy" accent /></div>
+    <Thing title="Here it is" actions={<><CopyButton text={content.text} label="Copy" accent /><SaveToVault content={content} /></>}><pre className="shown">{content.text}</pre></Thing>
   );
   if (content.kind === "login") {
     const { website, username, password, notes } = content.login;
     const address = webAddress(website);
     return (
-      <div className="step wide"><h1>A login for you</h1>
+      <Thing title="A login for you" actions={<SaveToVault content={content} />}>
         <dl className="values shown">
           {website && <div><dt>Website</dt><dd><span className="open-value">{address ? <a href={address} target="_blank" rel="noopener noreferrer">{website}</a> : website}</span><CopyIcon text={website} name="website" /></dd></div>}
           {username && <div><dt>Username</dt><dd><span className="open-value">{username}</span><CopyIcon text={username} name="username" /></dd></div>}
           <div><dt>Password</dt><dd><Covered value={password} name="password" /></dd></div>
           {notes && <div><dt>Note</dt><dd><span className="open-value">{notes}</span><CopyIcon text={notes} name="note" /></dd></div>}
-        </dl><Keep />
-      </div>
+        </dl>
+      </Thing>
     );
   }
   if (content.kind === "env") {
     const rows = readEnv(content.text);
     return (
-      <div className="step wide"><h1>An .env file for you</h1>
-        {rows.length ? <dl className="values shown">{rows.map((r, i) => <div key={i}><dt>{r.key}</dt><dd><Covered value={r.value} name={r.key} /></dd></div>)}</dl> : <pre className="shown">{content.text}</pre>}
-        <Keep />
-        <div className="buttons"><CopyButton text={content.text} label="Copy all" accent /><button className="button" onClick={() => save(content.text, ".env")}>Download</button></div>
-      </div>
+      <Thing title="An .env file for you" actions={<><CopyButton text={content.text} label="Copy all" accent /><button className="button" onClick={() => save(content.text, ".env")}>Download</button><SaveToVault content={content} /></>}>
+        {rows.length ? <dl className="values shown keys">{rows.map((r, i) => <div key={i}><dt>{r.key}</dt><dd><Covered value={r.value} name={r.key} /></dd></div>)}</dl> : <pre className="shown">{content.text}</pre>}
+      </Thing>
     );
   }
   const name = safeName(content.name);
   return (
-    <div className="step wide"><h1>A file for you</h1>
+    <Thing title="A file for you" actions={<button className="button accent" onClick={() => save(content.bytes, name)}><span className="with-icon"><Download />Download</span></button>}>
       <div className="shown a-file"><File /><span><b>{name}</b><small>{sizeText(content.bytes.length)}</small></span></div>
       <p className="warning">Only open files from people you trust. Envi can't check what's in a locked file.</p>
-      <Keep />
-      <button className="button big accent" onClick={() => save(content.bytes, name)}><span className="with-icon"><Download />Download</span></button>
-    </div>
+    </Thing>
   );
 }
-const Keep = () => <p className="note">Save what you need before you close this page. The link may not open again.</p>;
+
+const VAULT = <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M5 5H22A9 9 0 0 1 31 14V31" fill="none" stroke="currentColor" strokeWidth="10" strokeLinecap="round" /><circle cx="5" cy="18" r="5" fill="#ff5a1f" /><circle cx="18" cy="18" r="5" fill="#ff9b3d" /><circle cx="18" cy="31" r="5" fill="#ffc07a" /></svg>;
+
+function SaveToVault({ content }: { content: Content }) {
+  const item = vaultItem(content);
+  const [address, setAddress] = useState("");
+  const { busy, problem, run } = useWork();
+  if (!item) return null;
+  const go = () => {
+    // Opened during the click, because browsers block a window that comes later.
+    const tab = window.open("about:blank", "_blank");
+    void run(async () => {
+      try {
+        const next = await handOver(item);
+        if (!tab) return setAddress(next);
+        tab.opener = null;
+        tab.location.replace(next);
+      } catch (e) {
+        tab?.close();
+        throw e;
+      }
+    });
+  };
+  return <>
+    {address ? <a className="button" href={address} target="_blank" rel="noopener noreferrer" onClick={() => setTimeout(() => setAddress(""))}><span className="with-icon">{VAULT}Open Vault to save it</span></a>
+      : <button type="button" className="button" disabled={busy} onClick={go}><span className="with-icon">{VAULT}{busy ? "Opening Vault" : "Save to Vault"}</span></button>}
+    <Problem>{problem}</Problem>
+  </>;
+}
 
 function Report() {
   const [open, setOpen] = useState(false);

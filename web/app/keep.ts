@@ -50,6 +50,17 @@ export async function kept(sendId: string): Promise<Kept | null> {
   }
 }
 
+/** Which sends this browser has a link for, and which link. */
+export async function keptLinks(): Promise<Map<string, string>> {
+  try {
+    const links = await store("links", "readonly");
+    const [ids, all] = await Promise.all([done(links.getAllKeys()), done<{ linkId: string }[]>(links.getAll())]);
+    return new Map(ids.map((id, i) => [String(id), all[i]!.linkId]));
+  } catch {
+    return new Map();
+  }
+}
+
 export const forget = async (sendId: string) => void (await done((await store("links", "readwrite")).delete(sendId)).catch(() => {}));
 
 export async function forgetAll(): Promise<void> {

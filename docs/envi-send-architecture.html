@@ -180,6 +180,7 @@ envi-send/link/v1/{link id}      (for HKDF)</code></pre>
 <tr><td><code>challenges</code></td><td>Emailed code</td><td>Fingerprint of the code and wrong tries. Made for unlisted emails too</td></tr>
 <tr><td><code>grants</code></td><td>Verified email</td><td>10 minutes to press Reveal. Token stored as a hash</td></tr>
 <tr><td><code>views</code></td><td>Counted open</td><td>10 minutes to download again if the connection drops</td></tr>
+<tr><td><code>handovers</code></td><td>Item on its way to a Vault</td><td>Locked again with a new key. Given out once, gone after 30 minutes</td></tr>
 <tr><td><code>events</code></td><td>Thing that happened</td><td>The timeline the sender sees</td></tr>
 <tr><td><code>reports</code></td><td>Abuse report</td><td>What the reporter wrote</td></tr>
 </tbody></table>
@@ -217,6 +218,18 @@ RETURNING code_hash;   -- no row: no guess</code></pre>
 RETURNING r.id;</code></pre>
 <p>Postgres locks the row for the first one. The others wait, look at the row again, see that the count has changed and match nothing. No row back means no access. The database decides, so it doesn't matter how many servers are asking.</p>
 <p>A counted open gives a 10-minute pass for that link. If a download stops halfway, trying again doesn't use up another open.</p>
+</div></section>
+
+<section class="band" id="vault"><div class="in">
+<h2>Save to Vault, without a password in an address</h2>
+<p>The recipient's page and their Vault are two different websites. Browsers keep those apart on purpose, so something has to carry the password across. The obvious way, putting it in the address, would leave it in the browser's history.</p>
+<ol class="steps">
+<li><div><b>Send locks it again</b>With a new random key, used for this and nothing else.</div></li>
+<li><div><b>The locked copy waits with us</b>For up to 30 minutes, in case someone has to make a Vault first.</div></li>
+<li><div><b>Vault opens with an id and the key after the #</b>As with a share link, we never see that part.</div></li>
+<li><div><b>Vault collects the copy once</b>Asking again gives nothing, so the address left in the history is worthless.</div></li>
+<li><div><b>The person checks it and presses Save</b>Nothing goes in by itself. A link from a stranger can't add things to someone's Vault.</div></li>
+</ol>
 </div></section>
 
 <section class="band" id="api"><div class="in">
@@ -273,7 +286,7 @@ RETURNING r.id;</code></pre>
 {
 const $=id=>document.getElementById(id),rows=(id,list)=>{$(id).innerHTML=list.map(([a,b])=>`<tr><td><code>${a}</code></td><td>${b}</td></tr>`).join('')};
 rows('mine',[['POST /api/sends','Saves the locked key, recipients and rules. Checks the limits'],['PUT /api/sends/:id/payload','Streams the locked box to R2'],['POST /api/sends/:id/finish','Checks the stored size and opens the send'],['GET /api/sends','The list, with status'],['GET /api/sends/:id','Recipients and timeline'],['PATCH /api/sends/:id','New name or expiry'],['POST /api/sends/:id/link','Replaces the link. The old one stops at once'],['POST /api/sends/:id/recipients/:rid/unlock','Lets a locked recipient try again'],['POST /api/sends/:id/cancel','Ends access at once'],['DELETE /api/sends/:id','Deletes the box, then the record']]);
-rows('theirs',[['GET /api/s/:link','Private or open, and whether it works. Nothing else'],['POST /api/s/:link/code','Takes an email. Always answers 202'],['POST /api/s/:link/verify','Takes the code, gives a 10-minute pass'],['POST /api/s/:link/reveal','Counts one open, returns the wrapped key'],['GET /api/s/:link/payload','Streams the locked box'],['POST /api/s/:link/report','Reports abuse']]);
+rows('theirs',[['GET /api/s/:link','Private or open, and whether it works. Nothing else'],['POST /api/s/:link/code','Takes an email. Always answers 202'],['POST /api/s/:link/verify','Takes the code, gives a 10-minute pass'],['POST /api/s/:link/reveal','Counts one open, returns the wrapped key'],['GET /api/s/:link/payload','Streams the locked box'],['POST /api/s/:link/handover','Leaves a locked copy for Save to Vault'],['POST /api/s/:link/report','Reports abuse']]);
 const te=new TextEncoder(),hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join(' ');
 let raw,box;
 const say=(t,bad)=>{$('said').textContent=t;$('said').toggleAttribute('data-bad',!!bad)};

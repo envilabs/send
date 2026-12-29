@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
-import { Close, Env, File, Key, Logo, Mark, Person, Plus, Text } from "../parts/icons";
+import { Close, Env, File, Key, Logo, Mark, Person, Text } from "../parts/icons";
 import { Problem, Sure } from "../parts/parts";
 import { list, type Me, me, type Send, SignedOut, signOut } from "./api";
 import { Compose } from "./Compose";
 import { DetailsPage } from "./Details";
-import { STATUS, when } from "./words";
+import { keptLinks } from "./keep";
+import { SentList } from "./SentList";
 
 type Place = { at: "home" } | { at: "new" } | { at: "send"; id: string };
 const here = (): Place => {
   const id = /^\/sends\/([\w-]+)$/.exec(location.pathname)?.[1];
   return id ? { at: "send", id } : location.pathname === "/new" ? { at: "new" } : { at: "home" };
 };
+/** Wide enough for a list and one open send beside each other. The same number is in app.css. */
+const WIDE = matchMedia("(min-width: 1000px)");
 const pathOf = (place: Place) => (place.at === "send" ? `/sends/${place.id}` : place.at === "new" ? "/new" : "/");
 
 export function App() {
@@ -48,6 +51,7 @@ function Welcome() {
 function Home({ person, onSignedOut }: { person: Me; onSignedOut: () => void }) {
   const [place, setPlace] = useState(here);
   const [sends, setSends] = useState<Send[] | null>(null);
+  const [links, setLinks] = useState(new Map<string, string>());
   const [more, setMore] = useState(false);
   const [problem, setProblem] = useState("");
   const [menu, setMenu] = useState(false);
@@ -56,7 +60,8 @@ function Home({ person, onSignedOut }: { person: Me; onSignedOut: () => void }) 
     if (pathOf(next) !== location.pathname) history.pushState(null, "", pathOf(next));
     setPlace(next);
     setMenu(false);
-    scrollTo(0, 0);
+    // Beside a list, the list stays where it is.
+    if (!WIDE.matches || next.at === "new") scrollTo(0, 0);
   }, []);
   useEffect(() => {
     const back = () => setPlace(here());
@@ -67,8 +72,9 @@ function Home({ person, onSignedOut }: { person: Me; onSignedOut: () => void }) 
   const failed = useCallback((e: unknown) => { if (e instanceof SignedOut) onSignedOut(); else setProblem("Your sends didn't load."); }, [onSignedOut]);
   const load = useCallback(async () => {
     try {
-      const page = await list();
+      const [page, kept] = await Promise.all([list(), keptLinks()]);
       setSends(page.sends);
+      setLinks(kept);
       setMore(page.more);
       setProblem("");
     } catch (e) {
@@ -82,20 +88,26 @@ function Home({ person, onSignedOut }: { person: Me; onSignedOut: () => void }) 
     addEventListener("visibilitychange", look);
     return () => removeEventListener("visibilitychange", look);
   }, [load]);
+  const older = () => list(sends!.at(-1)!.id).then((page) => { setSends([...sends!, ...page.sends]); setMore(page.more); }, failed);
   // The first send makes the list appear. The new link has to stay on the screen all the same.
   const sent = () => {
     if (place.at === "home") { history.replaceState(null, "", "/new"); setPlace({ at: "new" }); }
     void load();
   };
-  const older = () => list(sends!.at(-1)!.id).then((page) => { setSends([...sends!, ...page.sends]); setMore(page.more); }, failed);
 
   // With nothing sent yet there is no list to look at.
   const first = sends?.length === 0 && place.at !== "send";
   const at = first ? "new" : place.at;
   return (
-    <div className="app" data-at={at} data-first={first || undefined}>
+    <div className="app" data-at={at}>
       <header className="top">
         <button className="home" aria-label="Your sends" onClick={() => go({ at: "home" })}><Logo /></button>
+        {!first && sends && (
+          <nav className="tabs" aria-label="Pages">
+            <button aria-current={at === "new" ? "page" : undefined} onClick={() => go({ at: "new" })}>New send</button>
+            <button aria-current={at !== "new" ? "page" : undefined} onClick={() => go({ at: "home" })}>Sent</button>
+          </nav>
+        )}
         <button className="icon" aria-label="Your account" aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <Close /> : <Person />}</button>
         {menu && (
           <div className="menu">
@@ -105,28 +117,16 @@ function Home({ person, onSignedOut }: { person: Me; onSignedOut: () => void }) 
         )}
       </header>
 
-      <nav className="side" aria-label="Your sends">
-        <button className="button big accent new" onClick={() => go({ at: "new" })}><span><Plus />New send</span></button>
-        {problem && <div className="side-problem"><Problem>{problem}</Problem><button className="button" onClick={load}>Try again</button></div>}
-        {sends === null && !problem && <ul className="list" aria-busy="true">{[1, 2, 3].map((n) => <li key={n} className="ghost" />)}</ul>}
-        <ul className="list">
-          {sends?.map((s) => (
-            <li key={s.id}>
-              <button className="row" aria-current={place.at === "send" && place.id === s.id} onClick={() => go({ at: "send", id: s.id })}>
-                <span className="row-top"><b>{s.label}</b><span className="status" data-is={s.status}>{STATUS[s.status]}</span></span>
-                <span className="row-about"><span>{s.mode === "open" ? "Anyone with the link" : s.emails.length > 1 ? `${s.emails[0]} and ${s.emails.length - 1} more` : s.emails[0]}</span><span>{when(s)}</span></span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        {more && <button className="button older" onClick={older}>Show older ones</button>}
-      </nav>
-
-      <main className="main">
-        {at === "send" && place.at === "send"
-          ? <DetailsPage key={place.id} id={place.id} onBack={() => go({ at: "home" })} onChanged={load} onGone={() => { void load(); go({ at: "home" }); }} onSignedOut={onSignedOut} />
-          : <Compose first={first} onBack={() => go({ at: "home" })} onSent={sent} onDetails={(id) => go({ at: "send", id })} onSignedOut={onSignedOut} />}
-      </main>
+      {at === "new" ? <main className="main"><Compose first={first} onBack={() => go({ at: "home" })} onSent={sent} onDetails={(id) => go({ at: "send", id })} onSignedOut={onSignedOut} /></main> : (
+        <div className="sent">
+          <SentList sends={sends} links={links} chosen={place.at === "send" ? place.id : null} more={more} problem={problem} onOpen={(id) => go({ at: "send", id })} onNew={() => go({ at: "new" })} onOlder={older} onRetry={load} />
+          {place.at === "send" && (
+            <main className="main">
+              <DetailsPage key={place.id} id={place.id} onBack={() => go({ at: "home" })} onChanged={load} onGone={() => { void load(); go({ at: "home" }); }} onSignedOut={onSignedOut} />
+            </main>
+          )}
+        </div>
+      )}
     </div>
   );
 }
