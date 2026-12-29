@@ -60,7 +60,7 @@ svg text{font-family:Inter,system-ui,sans-serif}
 <h1>How Envi Send keeps a secret</h1>
 <p>Someone locks a secret in their browser and sends a link. Our server stores the locked box. The key is in the link, in a part that browsers never send to a server.</p>
 <p>So we hold a box we can't open. Everything on this page follows from that.</p>
-<p style="font-size:15px;margin:0">This is the design we build from, as of 29 December 2026. Envi Send isn't live yet.</p>
+<p style="font-size:15px;margin:0">Envi Send is a beta at send.envisecrets.com since 29 December 2026.</p>
 </div>
 <svg viewBox="0 0 360 396" role="img" aria-label="The locked box goes from the sender's browser through Envi to the recipient's browser. The link with the key goes around Envi, straight from person to person." style="width:100%;max-width:430px;margin:auto">
 <rect x="6" y="6" width="236" height="92" rx="22" fill="#000"/><text x="26" y="42" fill="#fff" font-size="18" font-weight="650">Sender's browser</text><text x="26" y="70" fill="#ddd" font-size="15">Makes the key, locks it</text>
@@ -78,7 +78,7 @@ svg text{font-family:Inter,system-ui,sans-serif}
 <h2>Two websites, one database, one file store</h2>
 <p>Senders and recipients use different addresses, served by different programs. The recipient's page is the one that opens secrets, so it stays small and knows nothing about Envi accounts.</p>
 <table class="stack"><thead><tr><th>Part</th><th>What it does</th><th>Runs on</th></tr></thead><tbody>
-<tr><td>send.envisecrets.com</td><td>Sign in, create a send, see who opened it. Also runs the clean-up every 15 minutes</td><td>Cloudflare Worker</td></tr>
+<tr><td>send.envisecrets.com</td><td>Sign in, create a send, see who opened it. Also runs the clean-up, which wakes itself when something is due</td><td>Cloudflare Worker</td></tr>
 <tr><td>share.envisecrets.com</td><td>Every share link. Email check, then opens the box. No sign-in, no cookies from the other site</td><td>A second Cloudflare Worker</td></tr>
 <tr><td>Database</td><td>Who sent what to whom, until when, how often it was opened, and the locked key</td><td>Postgres on Neon, in a project of its own</td></tr>
 <tr><td>File store</td><td>The locked boxes themselves, up to 25 MB each</td><td>Cloudflare R2, private</td></tr>
@@ -184,7 +184,7 @@ envi-send/link/v1/{link id}      (for HKDF)</code></pre>
 <tr><td><code>reports</code></td><td>Abuse report</td><td>What the reporter wrote</td></tr>
 </tbody></table>
 <h3>How long it stays</h3>
-<ul><li>The box is deleted within about 15 minutes of expiring, being cancelled or being opened by everyone it was for.</li><li>Uploads that never finished go after an hour.</li><li>The record (who, when) goes 30 days after expiry.</li></ul>
+<ul><li>The box is deleted within a few minutes of expiring or being cancelled. When everyone has opened it, it goes about 10 minutes after the last open, so that nobody's download is cut off.</li><li>Uploads that never finished go after an hour.</li><li>The record (who, when) goes 30 days after expiry.</li></ul>
 <p>Access never waits for this job. Every request checks the expiry itself, so an expired send is closed even if the clean-up is broken.</p>
 <h3>The sender's own copy</h3>
 <p>To copy a link again, the sender's browser keeps the content key and link secret in IndexedDB. They're locked with a key that the browser will use but never hand out, not even to our own code. So this works in the browser that made the send, and nowhere else.</p>

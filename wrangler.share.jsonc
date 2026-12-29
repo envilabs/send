@@ -9,6 +9,17 @@
   // scripts/local.ts runs this on a developer's own computer.
   "vars": { "MAIL_FROM": "Envi Send <send@envisecrets.com>" },
   "r2_buckets": [{ "binding": "BOXES", "bucket_name": "envi-send-local" }],
-  "ratelimits": [{ "name": "LIMIT", "namespace_id": "4602", "simple": { "limit": 40, "period": 60 } }]
-  // Production is added when it is set up: the address, the bucket, and the secrets DATABASE_URL, CODE_SECRET, RESEND_API_KEY.
+  "durable_objects": { "bindings": [{ "name": "CLEANER", "class_name": "Cleaner", "script_name": "envi-send" }] },
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "4602", "simple": { "limit": 40, "period": 60 } }],
+  "env": {
+    "production": {
+      "routes": [{ "pattern": "share.envisecrets.com", "custom_domain": true }],
+      // The secrets DATABASE_URL and CODE_SECRET are set by scripts/setup-production.ts, and RESEND_API_KEY by hand.
+      "vars": { "SHARE_ORIGIN": "https://share.envisecrets.com", "SEND_ORIGIN": "https://send.envisecrets.com", "MAIL_FROM": "Envi Send <send@envisecrets.com>" },
+      "r2_buckets": [{ "binding": "BOXES", "bucket_name": "envi-send-production" }],
+      "durable_objects": { "bindings": [{ "name": "CLEANER", "class_name": "Cleaner", "script_name": "envi-send-production" }] },
+      "ratelimits": [{ "name": "LIMIT", "namespace_id": "4604", "simple": { "limit": 40, "period": 60 } }],
+      "observability": { "enabled": true }
+    }
+  }
 }

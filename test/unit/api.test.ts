@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startPostgres } from "../../scripts/postgres.ts";
 import appServer, { type AppEnv } from "../../server/app.ts";
+import { Cleaner } from "../../server/cleaner.ts";
 import { connect, type Db } from "../../server/db.ts";
 import { cleanUp } from "../../server/sends.ts";
 import shareServer, { type ShareEnv } from "../../server/share.ts";
@@ -35,6 +36,8 @@ const bucket = {
   delete: async (key: string | string[]) => void [key].flat().forEach((k) => boxes.delete(k)),
 } as unknown as R2Bucket;
 let env: AppEnv & ShareEnv;
+let alarm: number | null = null;
+const storage = { getAlarm: async () => alarm, setAlarm: async (at: number) => { alarm = at; }, deleteAlarm: async () => { alarm = null; } } as unknown as DurableObjectStorage;
 const ctx = { waitUntil: (p: Promise<unknown>) => void waiting.push(p), passThroughOnException() {}, props: {} } as unknown as ExecutionContext;
 const settled = async () => { while (waiting.length) await Promise.all(waiting.splice(0)); };
 
@@ -44,6 +47,7 @@ beforeAll(async () => {
   const assets = { fetch: async (r: Request) => new Response(new URL(r.url).pathname) } as unknown as Fetcher;
   env = {
     ASSETS: assets, BOXES: bucket, LIMIT: { limit: async () => ({ success: true }) } as RateLimit, DATABASE_URL: postgres.address, CODE_SECRET: "c".repeat(43),
+    CLEANER: { idFromName: () => "one", get: () => ({ fetch: (to: string) => new Cleaner({ storage }, env).fetch(new Request(to)) }) } as unknown as DurableObjectNamespace,
     AUTH_URL: AUTH, AUTH_API_URL: AUTH, SEND_ORIGIN: SEND, SHARE_ORIGIN: SHARE, MAIL_FROM: "Envi <send@example>", RESEND_API_KEY: "test", REPORTS_TO: "abuse@example.com",
   };
   globalThis.fetch = (async (to: string | URL | Request, init?: RequestInit) => {
@@ -63,6 +67,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   await settled();
+  alarm = null;
   mails.length = seen.length = 0;
   await db.exec("TRUNCATE senders, reports CASCADE");
 });
@@ -423,6 +428,34 @@ test("the clean-up deletes what is over and nothing else", async () => {
   await db.exec(`UPDATE sends SET expires_at = now() - interval '31 days' WHERE purged_at IS NOT NULL`);
   expect(await cleanUp(db, bucket)).toEqual({ boxes: 0, records: 3 });
   expect(boxes.has(kept.id)).toBe(true);
+});
+
+test("the clean-up wakes itself when something is due", async () => {
+  const minutes = () => Math.round((alarm! - Date.now()) / 60_000);
+  const cleaner = new Cleaner({ storage }, env);
+  const { id, link } = await sent({ seconds: 3 * 3600 });
+  await settled();
+  expect(minutes()).toBe(61); // for an upload that never finishes
+  await cleaner.alarm();
+  expect(minutes()).toBe(180);
+  await (await verified(link.id))("POST", `${link.id}/reveal`, {});
+  await settled();
+  expect(minutes()).toBe(11);
+  await cleaner.alarm();
+  expect([boxes.has(id), minutes()]).toEqual([true, 10]); // still being downloaded, perhaps
+  await db.exec(`UPDATE views SET expires_at = now() - interval '1 second'`);
+  await cleaner.alarm();
+  expect([boxes.has(id), minutes()]).toEqual([false, 24 * 60]); // only the record is left
+  const other = await sent();
+  await app("ada", "POST", `/api/sends/${other.id}/cancel`);
+  await settled();
+  expect(minutes()).toBe(1);
+  // A database that is away for a moment doesn't stop it for good.
+  await expect(new Cleaner({ storage }, { ...env, DATABASE_URL: "postgres://send@127.0.0.1:1/none" }).alarm()).rejects.toThrow();
+  expect(minutes()).toBe(15);
+  await db.exec(`DELETE FROM sends`);
+  await cleaner.alarm();
+  expect(alarm).toBeNull();
 });
 
 test("a report is saved for Envi and never told to the sender", async () => {

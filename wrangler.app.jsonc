@@ -8,6 +8,18 @@
   "assets": { "directory": "dist/app", "binding": "ASSETS" },
   // scripts/local.ts runs this on a developer's own computer.
   "r2_buckets": [{ "binding": "BOXES", "bucket_name": "envi-send-local" }],
-  "ratelimits": [{ "name": "LIMIT", "namespace_id": "4601", "simple": { "limit": 120, "period": 60 } }]
-  // Production is added when it is set up: the address, the bucket, the clean-up every 15 minutes, and the secret DATABASE_URL.
+  "durable_objects": { "bindings": [{ "name": "CLEANER", "class_name": "Cleaner" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Cleaner"] }],
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "4601", "simple": { "limit": 120, "period": 60 } }],
+  "env": {
+    "production": {
+      "routes": [{ "pattern": "send.envisecrets.com", "custom_domain": true }],
+      // The secret DATABASE_URL is set by scripts/setup-production.ts.
+      "vars": { "SHARE_ORIGIN": "https://share.envisecrets.com", "AUTH_URL": "https://auth.envisecrets.com", "AUTH_API_URL": "https://api.auth.envisecrets.com" },
+      "r2_buckets": [{ "binding": "BOXES", "bucket_name": "envi-send-production" }],
+      "durable_objects": { "bindings": [{ "name": "CLEANER", "class_name": "Cleaner" }] },
+      "ratelimits": [{ "name": "LIMIT", "namespace_id": "4603", "simple": { "limit": 120, "period": 60 } }],
+      "observability": { "enabled": true }
+    }
+  }
 }

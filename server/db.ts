@@ -13,7 +13,7 @@ export interface Db {
 }
 
 export async function connect(address: string): Promise<Db> {
-  const client = new pg.Client({ connectionString: address, connectionTimeoutMillis: 10_000, statement_timeout: 20_000 });
+  const client = new pg.Client({ connectionString: address, connectionTimeoutMillis: 10_000 });
   let ended = false;
   // A connection that drops while idle must not take the whole program with it.
   client.on("error", () => ended || console.error("the database connection dropped"));

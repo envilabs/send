@@ -3,7 +3,7 @@
 Send a password, a login, an `.env` file or a document through a link. It is locked in the sender's browser. Only the
 people they choose can open it, and it stops working when they say.
 
-It isn't live yet, and it hasn't had an outside security review.
+It is a **beta** at [send.envisecrets.com](https://send.envisecrets.com), and it hasn't had an outside security review.
 
 ## How it keeps things safe
 
@@ -56,10 +56,18 @@ bun run test:browser
 Recipients can report a link. `bun run admin` lists the reports, turns off a send and blocks a sender. It needs
 `DATABASE_URL`, and can't show what was sent.
 
-## Before it goes live
+## Deploy
 
-1. A Neon project of its own. Apply the tables with `DATABASE_URL=... bun scripts/postgres.ts`.
-2. A private R2 bucket.
-3. `send` registered in Envi Auth, with `https://send.envisecrets.com/callback`.
-4. An `env.production` part in both `wrangler` files, with the clean-up every 15 minutes in the first.
-5. Secrets: `DATABASE_URL` for both, and `CODE_SECRET` and `RESEND_API_KEY` for the share server only.
+`bun run deploy` runs every test and publishes both servers. For a new migration, first run
+`DATABASE_URL=... bun scripts/postgres.ts` with the address of the
+database's owner (`bunx neonctl connection-string --role-name send_owner`).
+
+The clean-up has no fixed schedule. `server/cleaner.ts` wakes itself when something is due.
+
+Setting it up from nothing: a Neon project of its own, a private R2 bucket, `send` registered in Envi Auth, then
+`OWNER_URL=... bun scripts/setup-production.ts`, which makes the tables, a login with few rights, and the secrets. The
+Resend key is set by hand:
+
+```bash
+bunx wrangler secret put RESEND_API_KEY -c wrangler.share.jsonc --env production
+```

@@ -196,3 +196,11 @@ export async function cleanUp(db: Db, boxes: Boxes): Promise<{ boxes: number; re
   const records = await db.exec(`DELETE FROM sends WHERE purged_at IS NOT NULL AND expires_at < now() - interval '30 days'`);
   return { boxes: cleaned, records };
 }
+
+/** When the clean-up has something to do again. Null when nothing is left at all. */
+export async function nextCleanUp(db: Db): Promise<Date | null> {
+  const { at } = (await db.one<{ at: Date | null }>(
+    `SELECT least(min(CASE WHEN purged_at IS NOT NULL THEN expires_at + interval '30 days' WHEN finished_at IS NULL THEN created_at + interval '1 hour' ELSE expires_at END),
+                  (SELECT min(expires_at) FROM views)) AS at FROM sends`))!;
+  return at;
+}

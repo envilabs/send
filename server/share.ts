@@ -1,12 +1,13 @@
 // The server for share.envisecrets.com. It checks who may open a send, and hands over the locked box. It knows nothing
 // about Envi accounts, and can't open anything: the part of the link after the # never gets here.
 import { isEmail, tidyEmail } from "../shared/limits.ts";
+import { cleanWithin } from "./cleaner.ts";
 import type { Db } from "./db.ts";
 import { answer, body, isId, isLinkId, json, type Later, notFound, Problem, withDb, wrong } from "./http.ts";
 import { codeEmail, lockedEmail, type MailEnv, openedEmail, reportEmail, send } from "./mail.ts";
 import { codeHash, emailTag, hashToken, newCode, randomToken, same } from "./secrets.ts";
 
-export type ShareEnv = MailEnv & { ASSETS: Fetcher; BOXES: R2Bucket; LIMIT: RateLimit; DATABASE_URL: string; CODE_SECRET: string };
+export type ShareEnv = MailEnv & { ASSETS: Fetcher; BOXES: R2Bucket; LIMIT: RateLimit; CLEANER: DurableObjectNamespace; DATABASE_URL: string; CODE_SECRET: string };
 
 const TEN_MINUTES = 600; // for a code, a verified email, and an open
 const TRIES = 5; // for one code
@@ -160,6 +161,8 @@ async function reveal(env: ShareEnv, db: Db, later: Later, link: string, request
     });
     // An open link can be opened by many people. The sender hears about the first.
     if (recipient || counted.opens === 1) later(() => send(env, openedEmail(env, sender, sendId, label, counted.email)));
+    // This may have been the last open. Then the box can go once the ten minutes to download it are over.
+    later(() => cleanWithin(env.CLEANER, TEN_MINUTES / 60 + 1));
     headers.set("Set-Cookie", cookie("view", link, token));
   }
   const box = await db.one<{ kind: string; size: string; wrapped_key: Buffer; meta: Buffer }>(
@@ -193,7 +196,7 @@ async function route(env: ShareEnv, ctx: Pick<ExecutionContext, "waitUntil">, re
   const url = new URL(request.url);
   if (url.pathname === "/") return Response.redirect(env.SEND_ORIGIN, 302);
   const page = /^\/s\/([\w-]+)$/.exec(url.pathname);
-  if (page && request.method === "GET") return env.ASSETS.fetch(new Request(new URL("/link", url), { headers: { Accept: "text/html" } }));
+  if (page && (request.method === "GET" || request.method === "HEAD")) return env.ASSETS.fetch(new Request(new URL("/link", url), { headers: { Accept: "text/html" } }));
 
   const [, link, action = ""] = /^\/api\/s\/([^/]+)(?:\/(\w+))?$/.exec(url.pathname) ?? [];
   if (!link) throw notFound();

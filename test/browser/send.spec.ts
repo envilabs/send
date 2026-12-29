@@ -201,6 +201,7 @@ test("each address has its own pages and strict headers", async ({ request }) =>
   expect(page.status()).toBe(200);
   expect(page.headers()["content-security-policy"]).toContain("default-src 'none'; script-src 'self'");
   expect(page.headers()).toMatchObject({ "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "cache-control": "no-store", "x-robots-tag": "noindex" });
+  for (const path of [`${SHARE}/s/${"a".repeat(22)}`, "/new"]) expect((await request.head(path)).status()).toBe(200);
   for (const path of ["/", "/new", "/sends/abc"]) {
     const reply = await request.get(path);
     expect([reply.status(), reply.headers()["cache-control"]]).toEqual([200, "no-store"]);
