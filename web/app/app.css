@@ -219,7 +219,7 @@ li.ghost { height: 66px; }
   .filters [aria-pressed="true"] { background: var(--hover); color: var(--text); }
   .new.button { width: auto; height: 40px; margin-left: auto; padding: 0 17px 0 13px; border-radius: 12px; font-size: 14.5px; }
   .heads, .row { display: grid; grid-template: none; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.4fr) 116px 84px minmax(100px, 0.7fr); align-items: center; gap: 20px; }
-  .heads { padding: 6px 68px 8px 36px; border-bottom: 1px solid var(--line); color: var(--quiet); font-size: 13px; }
+  .heads { padding: 6px 56px 8px 36px; border-bottom: 1px solid var(--line); color: var(--quiet); font-size: 13px; }
   .heads span:last-child { display: none; }
   .list { gap: 0; margin: 0; padding: 6px 12px; }
   .list li { position: relative; padding-right: 44px; border-radius: 12px; }
