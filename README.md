@@ -60,6 +60,9 @@ Recipients can report a link. `bun run admin` lists the reports, turns off a sen
 
 ## Deploy
 
+GitHub deploys `main` after its tests pass, unless `migrations/` changed: then run the migration first and start the
+Deploy workflow by hand. It is on while the repository variable `DEPLOY_ON_PUSH` is `yes`.
+
 `bun run deploy` runs every test and publishes both servers. For a new migration, first run
 `DATABASE_URL=... bun scripts/postgres.ts` with the address of the
 database's owner (`bunx neonctl connection-string --role-name send_owner`).

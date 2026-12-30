@@ -1,0 +1,63 @@
+name: Deploy
+
+# Deploys both servers after the tests pass on main.
+# Off until the repository variable DEPLOY_ON_PUSH is "yes" and CLOUDFLARE_API_TOKEN is set.
+on:
+  workflow_run:
+    workflows: [Test]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      migrated:
+        description: The database already has every migration in this commit
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  deployments: read
+
+# One at a time, and a deploy that has begun always finishes.
+concurrency: deploy
+
+jobs:
+  deploy:
+    # A fork's pull request can come from a branch that is also called main, so only a push here counts.
+    if: >-
+      vars.DEPLOY_ON_PUSH == 'yes' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: cloudflare
+    env:
+      COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ env.COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Stop if main has moved on
+        # The newer commit deploys once its own tests pass. Going on here could put an older version over it.
+        run: test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+      - name: Stop if the database has to change first
+        # Migrations are run by hand. This compares with the last commit that this workflow deployed.
+        if: ${{ !inputs.migrated }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api graphql -F owner="$GITHUB_REPOSITORY_OWNER" -F name="${GITHUB_REPOSITORY#*/}" -f query='
+            query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
+              deployments(environments: ["cloudflare"], first: 50, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { commitOid state } } } }' \
+            --jq '[.data.repository.deployments.nodes[] | select(.state == "ACTIVE" or .state == "INACTIVE")][0].commitOid // ""')
+          if [ -z "$last" ] || ! git diff --quiet "$last" HEAD -- migrations; then
+            echo "::error::Run the new migrations on the database, then start this workflow by hand and tick the box. The first deploy is started by hand too."
+            exit 1
+          fi
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - run: bun install --frozen-lockfile && bun run build
+      - run: bunx wrangler deploy -c wrangler.app.jsonc --env production && bunx wrangler deploy -c wrangler.share.jsonc --env production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - run: curl -fsS --retry 5 --retry-all-errors https://send.envisecrets.com/health
