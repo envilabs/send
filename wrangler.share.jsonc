@@ -1,5 +1,6 @@
 {
   "name": "envi-share",
+  "account_id": "1836dc635e78bae52fd9453d9b98c634", // Envi
   "main": "server/share.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],

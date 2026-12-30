@@ -1,5 +1,6 @@
 {
   "name": "envi-send",
+  "account_id": "1836dc635e78bae52fd9453d9b98c634", // Envi
   "main": "server/app.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
