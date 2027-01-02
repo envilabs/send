@@ -1,0 +1,45 @@
+{
+  "frozen": [
+    "^migrations/.*\\.sql$"
+  ],
+  "packages": {
+    "package.json": [
+      "@cloudflare/workers-types",
+      "@envilabs/crypto",
+      "@fontsource-variable/inter",
+      "@playwright/test",
+      "@types/pg",
+      "@types/react",
+      "@types/react-dom",
+      "@vitejs/plugin-react",
+      "bun-types",
+      "pg",
+      "react",
+      "react-dom",
+      "typescript",
+      "vite",
+      "wrangler"
+    ]
+  },
+  "allowed": {
+    "css-colour": {
+      "web/app/app.css": 2,
+      "web/parts/styles.css": 12,
+      "web/share/share.css": 1
+    },
+    "tsx-colour": {
+      "web/parts/icons.tsx": 3,
+      "web/share/Share.tsx": 3
+    },
+    "log": {
+      "server/cleaner.ts": 1,
+      "server/db.ts": 1,
+      "server/http.ts": 2,
+      "server/mail.ts": 3
+    },
+    "sql-value": {
+      "server/sends.ts": 12,
+      "server/share.ts": 9
+    }
+  }
+}

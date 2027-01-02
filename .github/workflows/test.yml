@@ -14,7 +14,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
+      - name: Repository rules
+        env:
+          RULES_BEFORE: ${{ github.event.before || github.event.pull_request.base.sha }}
+        run: bun test ./scripts/rules.test.ts && bun scripts/rules.ts
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps --no-shell chromium
       - run: bun run typecheck
